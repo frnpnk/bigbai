@@ -638,6 +638,8 @@ def build_and_save_character(spec, export_dir=None, size=256, pixel_scale=2, out
     tpl.setup_camera_and_lights(scene, col_cam)
     arm_obj = build_housemate(spec, col_char)
     build_all_11_actions(arm_obj)
+    from blocky_body_shapes import apply_blocky_body_shapes
+    apply_blocky_body_shapes(spec)
     tpl.embed_scripts(arm_obj)
 
     scene.pixel_sprite_settings.housemate_id = spec["id"]

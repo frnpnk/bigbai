@@ -272,7 +272,6 @@ function renderInspector() {
           step="${d.step}"
           value="${val}"
           data-shape-key="${d.key}"
-          ${isBlockyStyle ? 'disabled' : ''}
         />
         <span class="shape-val" data-shape-val="${d.key}">${formatShapeVal(d.key, val)}</span>
       </div>
@@ -297,10 +296,9 @@ function renderInspector() {
     <details class="insp-section body-shape-section" id="body-shape-details" ${bodyShapePanelOpen ? 'open' : ''}>
       <summary class="shape-summary">
         <span>Body Shape</span>
-        <button type="button" class="shape-reset-btn" id="btn-reset-body-shape" ${isBlockyStyle ? 'disabled' : ''}>Reset</button>
+        <button type="button" class="shape-reset-btn" id="btn-reset-body-shape">Reset</button>
       </summary>
       <div class="shape-body">
-        ${isBlockyStyle ? '<div class="shape-note">Switch Chars to PS1 or Realistic to adjust body shape.</div>' : ''}
         ${shapeSlidersHtml}
         <div class="outfit-block">
           <div class="outfit-head">

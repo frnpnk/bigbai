@@ -535,12 +535,6 @@ export class CharacterManager3D {
     if (!actor || !actor.model) return;
     const shape = shapeOverride ? clampBodyShape(shapeOverride, this.getDefaultBodyShape(housemateId)) : this.getBodyShape(housemateId);
 
-    // Blocky models ignore body-shape sliders and keep their default uniform scale
-    if (this.style === 'blocky') {
-      actor.model.scale.setScalar(CHAR_SCALE);
-      return;
-    }
-
     // Apply height via model scale (slight XZ compensation keeps human proportions natural & soles at y=0)
     const h = shape.height ?? 1.0;
     const xz = 1.0 + (h - 1.0) * 0.55;
@@ -553,6 +547,10 @@ export class CharacterManager3D {
         const idx = obj.morphTargetDictionary[key];
         if (idx !== undefined) {
           obj.morphTargetInfluences[idx] = shape[key] ?? 0.0;
+        }
+        const armIdx = obj.morphTargetDictionary['arm_clear_' + key];
+        if (armIdx !== undefined) {
+          obj.morphTargetInfluences[armIdx] = Math.max(0, shape[key] ?? 0.0);
         }
       }
     });
