@@ -3,3 +3,10 @@ dist/
 *.blend1
 .DS_Store
 Thumbs.db
+*.blend[0-9]*
+__pycache__/
+*.py[cod]
+mpfb_cache/
+/blender/sample_output/
+/blender/pipeline/**/renders/
+/blender/pipeline/**/sample_output/

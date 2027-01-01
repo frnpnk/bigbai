@@ -121,3 +121,42 @@ Example `manifest.json`:
   }
 }
 ```
+
+---
+
+## Outfit model sources
+
+Each directory contains one Blender file for each of the six housemates. Images used by these files are packed into the Blender files.
+
+| Directory | Contents |
+|---|---|
+| `outfits_ps1/` | Final slim PS1 outfit sources corresponding to `game-3d/public/models/ps1/`. |
+| `outfits_realistic/` | Final slim realistic outfit sources corresponding to `game-3d/public/models/realistic/`. |
+| `pipeline/fullbody/` | Full-body source meshes used to generate the additional outfits. |
+| `pipeline/initial_outfits_ps1/` | Initial full-detail PS1 outfit models, before decimation and final garment fixes. |
+| `pipeline/initial_outfits_realistic/` | Initial full-detail realistic outfit models, before decimation and final garment fixes. |
+| `pipeline/extend_sleeves.py` | Utility for extending sleeve openings to cover sleeve and underarm gaps. |
+
+See `../game-3d/tools/outfits/README.md` for the outfit build pipeline. After exporting with `game-3d/tools/export_glb.py`, run `game-3d/tools/bake_outfit_coverage.py` to restore the per-outfit coverage masks.
+
+## Regenerating MakeHuman assets
+
+Blender backups (`.blend1`), Python caches, the downloaded MakeHuman cache (`mpfb_cache/`) and additional sample renders are not stored. The small set of sample sprites that was already tracked remains in `sample_output/`.
+
+The saved Blender files can be opened and exported without the MakeHuman cache. To regenerate the realistic characters from scratch:
+
+1. Install and enable **MPFB 2.0.18** in Blender 4.2 from https://extensions.blender.org/add-ons/mpfb/.
+2. Download the CC0 asset packs from http://files2.makehumancommunity.org/asset_packs/:
+   - `makehuman_system_assets_cc0.zip`
+   - `shirts01_cc0.zip`
+   - `pants01_cc0.zip`
+   - `dress01_cc0.zip`
+   - `suits01_cc0.zip`
+   - `shoes01_cc0.zip`
+
+   `hair01_cc0.zip` was also cached, but the current characters use the hair listed in `../game-3d/CREDITS.md`.
+3. Optionally store the downloaded archives in `blender/mpfb_cache/`; any directory named `mpfb_cache` is ignored by Git.
+4. Extract each archive into MPFB's user data directory, keeping the top-level folders such as `clothes`, `hair`, `eyes` and `packs`. You can find this directory in MPFB's settings or by calling `LocationService.get_user_data()`. On Linux with a default Blender 4.2 installation it is `~/.config/blender/4.2/extensions/.user/user_default/mpfb/data/`.
+5. Adjust the output paths at the top of `build_cast_realistic.py` for your machine, then run it with Blender 4.2. Use `build_cast_ps1.py` to derive the PS1 characters afterwards.
+
+Sprite renders can be regenerated with `export_sprites.py` as described above.
