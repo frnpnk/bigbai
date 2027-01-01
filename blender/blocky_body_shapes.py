@@ -148,12 +148,58 @@ def apply_blocky_body_shapes(spec):
                     p.y *= 1.0 + 0.07 * w
                     v.co = ski @ p
                 skirt.data.update()
-            else:
-                pelvis = bpy.data.objects["Pelvis_Mesh"]
-                plo, phi = bounds(pelvis)
-                add_block(arm, "BodyShape_Hips", (plo.x - 0.014, plo.y - 0.012, plo.z - 0.018),
-                          (phi.x + 0.014, phi.y + 0.025, phi.z - 0.008),
-                          pants, "Pelvis", pelvis)
+
+            bpy.context.view_layer.update()
+            for side, label in ((1.0, "L"), (-1.0, "R")):
+                thigh_name = "Thigh." + label
+                thigh = bpy.data.objects["Thigh_" + label]
+                tlo, thi = bounds(thigh)
+                inner = min(abs(tlo.x), abs(thi.x)) - 0.012
+                outer = max(abs(tlo.x), abs(thi.x)) + 0.003
+                joint = arm.data.bones[thigh_name].head_local.z
+                bottom = joint - 0.125 * hs
+                top = joint + 0.055 * hs
+                x0, x1 = sorted((side * inner, side * outer))
+                if cid == "elena":
+                    # Dress-coloured blocks sit beneath Elena's skirt.
+                    skirt = bpy.data.objects["Dress_Skirt"]
+                    material = primary
+                    source = skirt
+                    y0, y1 = tlo.y - 0.010, thi.y + 0.012
+                    x0, x1 = sorted((side * inner, side * (outer - 0.022)))
+                else:
+                    material = pants
+                    source = bpy.data.objects["Pelvis_Mesh"]
+                    y0, y1 = tlo.y - 0.025, thi.y + 0.040
+                hip = add_block(arm, "BodyShape_Hip_" + label,
+                                (x0, y0, bottom), (x1, y1, top),
+                                material, thigh_name, source)
+                bpy.context.view_layer.update()
+                mat = hip.matrix_world.copy()
+                inv = mat.inverted()
+                for v in hip.data.vertices:
+                    p = mat @ v.co
+                    t = clamp((p.z - bottom) / max(.001, top - bottom))
+                    # Taper the upper edge into the waist and the lower edge
+                    # toward the thigh, keeping a chunky clothing panel.
+                    taper_top = smooth(.55, 1.0, t)
+                    taper_bottom = 1.0 - smooth(.0, .35, t)
+                    outer_t = clamp((abs(p.x) - inner) / max(.001, outer - inner))
+                    p.x -= side * outer_t * (.018 * taper_top + .010 * taper_bottom)
+                    p.y *= 1.0 - .18 * taper_bottom
+                    v.co = inv @ p
+                hip.data.update()
+                # Mostly follow the thigh, with a small pelvis influence at
+                # the joint to keep the upper edge connected to the body.
+                tg = hip.vertex_groups[thigh_name]
+                pg = hip.vertex_groups.new(name="Pelvis")
+                for v in hip.data.vertices:
+                    p = mat @ v.co
+                    t = clamp((p.z - bottom) / max(.001, top - bottom))
+                    pelvis_w = .15 + .15 * t
+                    tg.add([v.index], 1.0 - pelvis_w, "REPLACE")
+                    pg.add([v.index], pelvis_w, "REPLACE")
+
         bpy.context.view_layer.update()
         for obj in list(bpy.data.objects):
             if obj.type == "MESH" and obj.get("blocky_shape_part", "").startswith("BodyShape_Chest"):
@@ -186,7 +232,7 @@ def apply_blocky_body_shapes(spec):
             # the hands consistently across the upper arm, cuff and hand.
             if female and bone.startswith(("UpperArm.", "LowerArm.")):
                 side = 1.0 if ".L" in bone else -1.0
-                spread = {"elena": 0.012, "sora": 0.052, "camila": 0.034}[cid]
+                spread = {"elena": 0.026, "sora": 0.060, "camila": 0.040}[cid]
                 for v in obj.data.vertices:
                     p = matrix @ v.co
                     lower = 1.0 - smooth(0.78, 1.24, p.z / hs)
@@ -248,9 +294,10 @@ def apply_blocky_body_shapes(spec):
                         d.x = x * (0.025 if female else 0.045) * w
                         if part.startswith("BodyShape_Chest"):
                             fw = clamp(-y / max(0.06, -lo.y))
-                            d.y -= 0.026 * fw
+                            outer_t = smooth(.55, 1.0, abs(x) / max(.001, abs(lo.x), abs(hi.x)))
+                            d.y -= 0.026 * fw * (1.0 - .45 * outer_t)
                             # Keep the added panel slightly wider within the torso.
-                            d.x = x * 0.03
+                            d.x = x * 0.015
                     elif is_arm:
                         pass  # arm clearance is handled separately
 
@@ -266,6 +313,15 @@ def apply_blocky_body_shapes(spec):
                         d.y = y * 0.06 * w
                     elif is_arm:
                         pass  # arm clearance is handled separately
+
+                    if part.startswith("BodyShape_Hip_"):
+                        side = 1.0 if part.endswith("_L") else -1.0
+                        outer_t = clamp((abs(x) - min(abs(lo.x), abs(hi.x))) /
+                                        max(.001, max(abs(lo.x), abs(hi.x)) - min(abs(lo.x), abs(hi.x))))
+                        amount = .010 if cid == "elena" else .018
+                        d = Vector((side * (.003 + amount * outer_t),
+                                    (.018 if y > 0 else -.012) * clamp(abs(y) / .10),
+                                    0.0))
 
                 elif key == "waist":
                     if bone in ("Pelvis", "Spine"):
@@ -308,7 +364,7 @@ def apply_blocky_body_shapes(spec):
                     if key.startswith("arm_clear_"):
                         lower = 1.0 - smooth(0.78, 1.24, p.z / hs)
                         amount = {
-                            "arm_clear_chest_size": half * (0.025 if female else 0.045),
+                            "arm_clear_chest_size": half * (0.035 if female else 0.045),
                             "arm_clear_hips_size": 0.045 * lower,
                             "arm_clear_waist": half * 0.12 * lower,
                             "arm_clear_build": half * (0.09 if female else 0.135) + 0.006 + 0.012 * lower,

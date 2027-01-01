@@ -1,6 +1,6 @@
 import { Simulation } from './engine/Simulation.js';
 import { HouseRenderer } from './engine/HouseRenderer.js';
-import { CHARACTER_STYLE_LABELS, BODY_SHAPE_DEFS, OUTFITS, OUTFIT_LABELS } from './engine/CharacterManager3D.js';
+import { CHARACTER_STYLE_LABELS, BODY_SHAPE_DEFS, getBodyShapeDefs, OUTFITS, OUTFIT_LABELS } from './engine/CharacterManager3D.js';
 import { ROOMS } from './data/rooms.js';
 
 const STORAGE_KEY = 'ai_big_brother_settings_v1';
@@ -258,7 +258,7 @@ function renderInspector() {
   const formatShapeVal = (key, val) => (key === 'height'
     ? `${Math.round(val * 100)}%`
     : `${val >= 0 ? '+' : ''}${Math.round(val * 100)}%`);
-  const shapeSlidersHtml = BODY_SHAPE_DEFS.map((d) => {
+  const shapeSlidersHtml = getBodyShapeDefs(renderer?.characterStyle).map((d) => {
     const val = curShape[d.key] ?? d.defaultValue;
     return `
       <div class="shape-row">
@@ -624,6 +624,7 @@ btnCharStyle.addEventListener('click', async () => {
   try {
     const style = await renderer.cycleCharacterStyle();
     updateCharStyleUI();
+    renderInspector();
     showToast(`Character style: ${CHARACTER_STYLE_LABELS[style] || style}`);
   } finally {
     charStyleBusy = false;

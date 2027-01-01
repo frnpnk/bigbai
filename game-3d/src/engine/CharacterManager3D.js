@@ -11,7 +11,7 @@ export const CHARACTER_STYLE_LABELS = {
   ps1: 'PS1',
   realistic: 'Realistic'
 };
-export const DEFAULT_CHARACTER_STYLE = 'ps1';
+export const DEFAULT_CHARACTER_STYLE = 'blocky';
 
 export const BODY_SHAPE_STORAGE_KEY = 'ai_bb_3d_body_shapes_v1';
 export const DEFAULT_BODY_SHAPE = Object.freeze({
@@ -21,8 +21,8 @@ export const DEFAULT_BODY_SHAPE = Object.freeze({
   build: 0.0,
   height: 1.0
 });
-// Morph influences are shared by every character style. Values above 1
-// extrapolate the existing morph deltas linearly, preserving saved body shapes.
+// Morph influences are shared by every character style. Blocky allows a larger
+// chest and hip range; the other styles retain their existing limits.
 export const BODY_SHAPE_DEFS = [
   { key: 'chest_size', label: 'Chest',  min: -1.00, max: 1.25, step: 0.05, defaultValue: 0.0 },
   { key: 'hips_size',  label: 'Hips',   min: -1.00, max: 1.25, step: 0.05, defaultValue: 0.0 },
@@ -30,11 +30,15 @@ export const BODY_SHAPE_DEFS = [
   { key: 'build',      label: 'Build',  min: -1.00, max: 1.25, step: 0.05, defaultValue: 0.0 },
   { key: 'height',     label: 'Height', min:  0.85, max: 1.15, step: 0.01, defaultValue: 1.0 }
 ];
-const BODY_SHAPE_DEF_MAP = Object.fromEntries(BODY_SHAPE_DEFS.map((d) => [d.key, d]));
+export function getBodyShapeDefs(style = DEFAULT_CHARACTER_STYLE) {
+  return BODY_SHAPE_DEFS.map((d) => style === 'blocky' && (d.key === 'chest_size' || d.key === 'hips_size')
+    ? { ...d, max: 1.75 }
+    : { ...d });
+}
 
-function clampBodyShape(raw, fallback = DEFAULT_BODY_SHAPE) {
+function clampBodyShape(raw, fallback = DEFAULT_BODY_SHAPE, style = DEFAULT_CHARACTER_STYLE) {
   const out = {};
-  for (const def of BODY_SHAPE_DEFS) {
+  for (const def of getBodyShapeDefs(style)) {
     const val = raw && typeof raw[def.key] === 'number' && Number.isFinite(raw[def.key])
       ? raw[def.key]
       : (typeof fallback?.[def.key] === 'number' ? fallback[def.key] : def.defaultValue);
@@ -506,19 +510,32 @@ export class CharacterManager3D {
 
   getDefaultBodyShape(housemateId) {
     const hm = this.housematesData.get(housemateId);
-    return clampBodyShape(hm?.bodyShape || null, DEFAULT_BODY_SHAPE);
+    return clampBodyShape(hm?.bodyShape || null, DEFAULT_BODY_SHAPE, this.style);
   }
 
   getBodyShape(housemateId) {
     const def = this.getDefaultBodyShape(housemateId);
     const saved = this.bodyShapeOverrides[housemateId];
-    return saved ? clampBodyShape({ ...def, ...saved }, def) : def;
+    return saved ? clampBodyShape({ ...def, ...saved }, def, this.style) : def;
   }
 
   setBodyShape(housemateId, patch, persist = true) {
     const cur = this.getBodyShape(housemateId);
-    const next = clampBodyShape({ ...cur, ...(patch || {}) }, cur);
-    this.bodyShapeOverrides[housemateId] = next;
+    const changes = patch || {};
+    const next = clampBodyShape({ ...cur, ...changes }, cur, this.style);
+    // Keep a larger saved Blocky value while another style is active, unless
+    // that particular slider is edited. Rendering still uses the active limits.
+    const stored = { ...next };
+    const previous = this.bodyShapeOverrides[housemateId];
+    if (previous && this.style !== 'blocky') {
+      const retained = clampBodyShape({ ...cur, ...previous }, cur, 'blocky');
+      for (const key of ['chest_size', 'hips_size']) {
+        if (!Object.prototype.hasOwnProperty.call(changes, key) && retained[key] > next[key]) {
+          stored[key] = retained[key];
+        }
+      }
+    }
+    this.bodyShapeOverrides[housemateId] = stored;
     if (persist) saveBodyShapes(this.bodyShapeOverrides);
     this.applyBodyShape(housemateId, next);
     return next;
@@ -535,7 +552,7 @@ export class CharacterManager3D {
   applyBodyShape(housemateId, shapeOverride = null) {
     const actor = this.actors.get(housemateId);
     if (!actor || !actor.model) return;
-    const shape = shapeOverride ? clampBodyShape(shapeOverride, this.getDefaultBodyShape(housemateId)) : this.getBodyShape(housemateId);
+    const shape = shapeOverride ? clampBodyShape(shapeOverride, this.getDefaultBodyShape(housemateId), this.style) : this.getBodyShape(housemateId);
 
     // Apply height via model scale (slight XZ compensation keeps human proportions natural & soles at y=0)
     const h = shape.height ?? 1.0;

@@ -76,10 +76,10 @@ blender -b -P tools/export_glb.py -- --in /path/to/characters --out ./public/mod
 
 ## Character Styles & Runtime Switcher (Blocky / PS1 / Realistic)
 
-Click **Chars: PS1** in the top bar (just left of **Shader: ON**) to switch all six housemates at runtime between three 3D styles without restarting the simulation or losing positions/animations. The choice is saved in `localStorage` (defaulting to **PS1**):
+Click **Chars: Blocky** in the top bar (just left of **Shader: ON**) to switch all six housemates at runtime between three 3D styles without restarting the simulation or losing positions/animations. The choice is saved in `localStorage` (defaulting to **Blocky**):
 
-- **PS1** (`public/models/ps1/<id>.glb`, default): Low-poly (~1,418 triangles each) with realistic proportions derived from the realistic cast, solid chunky low-poly hair, a single 256×256 RGB555 Bayer-dithered nearest-neighbor texture atlas with painted faces, flat Lambert shading when Shader is OFF, and subtle configurable PS1 clip-space vertex snapping (`renderer.setPs1VertexSnap(true|false)`). Rebuild from `blender/build_cast_ps1.py` (saves editable blends to `blender/characters_ps1/`).
-- **Blocky** (`public/models/blocky/<id>.glb`): The original retro blocky low-poly cast from `blender/characters/`.
+- **PS1** (`public/models/ps1/<id>.glb`): Low-poly (~1,418 triangles each) with realistic proportions derived from the realistic cast, solid chunky low-poly hair, a single 256×256 RGB555 Bayer-dithered nearest-neighbor texture atlas with painted faces, flat Lambert shading when Shader is OFF, and subtle configurable PS1 clip-space vertex snapping (`renderer.setPs1VertexSnap(true|false)`). Rebuild from `blender/build_cast_ps1.py` (saves editable blends to `blender/characters_ps1/`).
+- **Blocky** (`public/models/blocky/<id>.glb`, default): The original retro blocky low-poly cast from `blender/characters/`.
 - **Realistic** (`public/models/realistic/<id>.glb`): Full-detail human proportions (~12,200–14,500 triangles each) built with MPFB2 + MakeHuman CC0 assets (see `CREDITS.md`), with separate skinned meshes (`outfit_top`, `outfit_bottom`, `shoes`, `hair`, `eyes`, `eyebrows`, `body`) and 11 looping 24 fps animations. Rebuild from `blender/build_cast_realistic.py` and re-export with `tools/export_glb.py`.
 
 
@@ -87,7 +87,8 @@ Click **Chars: PS1** in the top bar (just left of **Shader: ON**) to switch all 
 
 - Both **PS1** (~1,720–2,050 tris with protected chest and hip/buttock topology) and **Realistic** housemate models include 4 synchronized glTF morph targets across body and clothing meshes: `chest_size`, `hips_size`, `waist`, and `build`, plus `height` scaling.
 - Open the **Housemate Inspector** and expand **Body Shape** to adjust sliders live per housemate (with **Reset** and automatic `localStorage` persistence across style switches and reloads).
-- In Blocky, PS1 and Realistic, Chest, Hips, Waist and Build range from -100% to +125%, and Height ranges from 85% to 115%.
+- Chest, Hips, Waist and Build start at a minimum of -100%. In Blocky, Chest and Hips go up to +175%; in PS1 and Realistic they go up to +125%. Waist and Build go up to +125% in every style, and Height ranges from 85% to 115%.
+- Blocky women's hips use two bevelled clothing blocks, one above each thigh, weighted mainly to that thigh with a small amount of pelvis influence.
 - Default per-housemate shapes can be configured via the `bodyShape` object in `src/data/housemates.js`.
 
 ## Camera Controls
