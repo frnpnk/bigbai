@@ -40,6 +40,7 @@ def write_png_rgb(path, buf_bottom_up):
         f.write(png)
 
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 IN_DIR = "/workspace/pixel-sprites/characters_realistic"
 OUT_BLEND_DIR = "/workspace/pixel-sprites/characters_ps1"
@@ -87,9 +88,9 @@ CAST_SPECS = {
 }
 
 TARGET_TRIS = {
-    "body": 620,
-    "outfit_top": 340,
-    "outfit_bottom": 240,
+    "body": 740,
+    "outfit_top": 560,
+    "outfit_bottom": 400,
     "shoes": 130,
     "hair": 210,
 }
@@ -135,9 +136,149 @@ def apply_modifier(obj, mod_name):
     bpy.ops.object.modifier_apply(modifier=mod_name)
 
 
-def decimate_mesh(obj, target_tris):
+def _barycentric_weights(p, a, b, c):
+    v0 = b - a
+    v1 = c - a
+    v2 = p - a
+    d00 = v0.dot(v0)
+    d01 = v0.dot(v1)
+    d11 = v1.dot(v1)
+    d20 = v2.dot(v0)
+    d21 = v2.dot(v1)
+    denom = d00 * d11 - d01 * d01
+    if abs(denom) < 1e-12:
+        return (1.0, 0.0, 0.0)
+    v = (d11 * d20 - d01 * d21) / denom
+    w = (d00 * d21 - d01 * d20) / denom
+    u = 1.0 - v - w
+    u = max(0.0, min(1.0, u))
+    v = max(0.0, min(1.0, v))
+    w = max(0.0, min(1.0, w))
+    s = u + v + w
+    return (u / s, v / s, w / s) if s > 1e-12 else (1.0, 0.0, 0.0)
+
+
+def snapshot_and_clear_shapekeys(obj):
+    """Capture rest mesh + shape key deltas into a snapshot, then remove shape keys so modifiers can apply."""
+    sk_block = obj.data.shape_keys
+    if not sk_block or len(sk_block.key_blocks) <= 1:
+        return None
+    obj.data.calc_loop_triangles()
+    base_verts = np.array([v.co[:] for v in obj.data.vertices], dtype=np.float64)
+    tris = [tuple(lt.vertices) for lt in obj.data.loop_triangles]
+    deltas = {}
+    names = []
+    for kb in sk_block.key_blocks[1:]:
+        sk_v = np.array([p.co[:] for p in kb.data], dtype=np.float64)
+        deltas[kb.name] = sk_v - base_verts
+        names.append(kb.name)
+    for kb in list(sk_block.key_blocks)[::-1]:
+        obj.shape_key_remove(kb)
+    return {"verts": base_verts, "tris": tris, "deltas": deltas, "names": names}
+
+
+def restore_shapekeys_via_bvh(obj, snap):
+    """Re-project captured shape keys onto decimated/displaced mesh via BVHTree barycentric interpolation."""
+    if not snap:
+        return
+    src_vecs = [Vector(v) for v in snap["verts"]]
+    tris = snap["tris"]
+    bvh = BVHTree.FromPolygons(src_vecs, tris)
+
+    if obj.data.shape_keys:
+        for kb in list(obj.data.shape_keys.key_blocks)[::-1]:
+            obj.shape_key_remove(kb)
+
+    n_verts = len(obj.data.vertices)
+    tri_indices = [0] * n_verts
+    bary = [(1.0, 0.0, 0.0)] * n_verts
+    for i, v in enumerate(obj.data.vertices):
+        loc, _norm, tidx, _dist = bvh.find_nearest(v.co)
+        if tidx is None:
+            continue
+        tri_indices[i] = tidx
+        i0, i1, i2 = tris[tidx]
+        bary[i] = _barycentric_weights(loc, src_vecs[i0], src_vecs[i1], src_vecs[i2])
+
+    obj.shape_key_add(name="Basis", from_mix=False)
+    for mname in snap["names"]:
+        d_arr = snap["deltas"][mname]
+        sk = obj.shape_key_add(name=mname, from_mix=False)
+        sk.slider_min = -1.0
+        sk.slider_max = 1.0
+        sk.value = 0.0
+        for i, v in enumerate(obj.data.vertices):
+            i0, i1, i2 = tris[tri_indices[i]]
+            u, w1, w2 = bary[i]
+            dx = u * d_arr[i0, 0] + w1 * d_arr[i1, 0] + w2 * d_arr[i2, 0]
+            dy = u * d_arr[i0, 1] + w1 * d_arr[i1, 1] + w2 * d_arr[i2, 1]
+            dz = u * d_arr[i0, 2] + w1 * d_arr[i1, 2] + w2 * d_arr[i2, 2]
+            sk.data[i].co = Vector((v.co.x + dx, v.co.y + dy, v.co.z + dz))
+
+
+def build_anatomy_protect_vgroup(obj, armature_obj, vg_name="ps1_protect"):
+    """
+    Create a temporary vertex group weighting chest (bust/pectorals) and hips/buttocks
+    so DECIMATE preserves smooth rounded silhouettes there with no pointy cones.
+    """
+    existing = obj.vertex_groups.get(vg_name)
+    if existing:
+        obj.vertex_groups.remove(existing)
+    vg = obj.vertex_groups.new(name=vg_name)
+
+    def bone_z(name, use_tail=False, fallback=1.0):
+        b = armature_obj.data.bones.get(name)
+        if not b:
+            return fallback
+        pt = armature_obj.matrix_world @ (b.tail_local if use_tail else b.head_local)
+        return pt.z
+
+    pelvis_z = bone_z("pelvis", False, 0.89)
+    spine1_top = bone_z("spine_01", True, 1.04)
+    spine2_bot = bone_z("spine_02", False, 1.04)
+    neck_bot = bone_z("neck_01", False, 1.43)
+
+    chest_z_lo = spine2_bot + 0.04
+    chest_z_hi = neck_bot - 0.05
+    hip_z_lo = pelvis_z - 0.16
+    hip_z_hi = spine1_top + 0.02
+
+    any_weighted = False
+    for v in obj.data.vertices:
+        co = obj.matrix_world @ v.co
+        w = 0.0
+        # 1. Chest zone (front bust/pectorals, excluding arms)
+        if chest_z_lo <= co.z <= chest_z_hi and abs(co.x) < 0.22:
+            if co.y < 0.02:
+                w = max(w, 1.0)
+            elif co.y < 0.07:
+                w = max(w, 0.5)
+        # 2. Hips & buttocks zone (pelvis, glutes, upper thighs)
+        if hip_z_lo <= co.z <= hip_z_hi and abs(co.x) < 0.26:
+            # Smooth vertical taper at zone boundaries
+            vz = 1.0
+            if co.z < hip_z_lo + 0.04:
+                vz = max(0.0, (co.z - hip_z_lo) / 0.04)
+            elif co.z > hip_z_hi - 0.03:
+                vz = max(0.0, (hip_z_hi - co.z) / 0.03)
+            # Full protection on buttocks/sides/hips
+            w = max(w, vz * (1.0 if co.y > -0.10 else 0.7))
+
+        if w > 0.01:
+            vg.add([v.index], min(0.85, w * 0.85), "REPLACE")
+            any_weighted = True
+
+    if not any_weighted:
+        obj.vertex_groups.remove(vg)
+        return None
+    return vg_name
+
+
+def decimate_mesh(obj, target_tris, protect_vgroup=None, protect_factor=0.65):
     cur = count_tris(obj)
     if cur <= target_tris:
+        if protect_vgroup and obj.vertex_groups.get(protect_vgroup):
+            obj.vertex_groups.remove(obj.vertex_groups[protect_vgroup])
         return
     ratio = max(0.03, min(0.98, target_tris / float(cur)))
     # Place decimate before armature modifier so it operates on rest mesh cleanly
@@ -145,6 +286,10 @@ def decimate_mesh(obj, target_tris):
     mod.decimate_type = "COLLAPSE"
     mod.ratio = ratio
     mod.use_collapse_triangulate = True
+    if protect_vgroup and obj.vertex_groups.get(protect_vgroup):
+        mod.vertex_group = protect_vgroup
+        mod.invert_vertex_group = True
+        mod.vertex_group_factor = protect_factor
     # Move decimate to index 0 (above Armature)
     set_active(obj)
     try:
@@ -152,6 +297,8 @@ def decimate_mesh(obj, target_tris):
     except Exception:
         pass
     apply_modifier(obj, mod.name)
+    if protect_vgroup and obj.vertex_groups.get(protect_vgroup):
+        obj.vertex_groups.remove(obj.vertex_groups[protect_vgroup])
 
 
 def build_solid_hair(hair_obj, armature_obj, target_tris=210):
@@ -702,14 +849,46 @@ def build_one(hm_id, export_glb=False):
     # 4. Build solid chunky low-poly hair (replaces hair cards)
     hair = build_solid_hair(hair, armature, TARGET_TRIS["hair"])
 
-    # 5. Decimate body, outfit_top, outfit_bottom, shoes
-    decimate_mesh(body, TARGET_TRIS["body"])
-    decimate_mesh(top, TARGET_TRIS["outfit_top"])
-    decimate_mesh(bottom, TARGET_TRIS["outfit_bottom"])
+    # 5. Snapshot shape keys from realistic meshes, then decimate with chest & hips/buttocks protection
+    sk_snaps = {
+        "body": snapshot_and_clear_shapekeys(body),
+        "outfit_top": snapshot_and_clear_shapekeys(top),
+        "outfit_bottom": snapshot_and_clear_shapekeys(bottom),
+        "shoes": snapshot_and_clear_shapekeys(shoes),
+    }
+
+    vg_body = build_anatomy_protect_vgroup(body, armature)
+    vg_top = build_anatomy_protect_vgroup(top, armature)
+    vg_bot = build_anatomy_protect_vgroup(bottom, armature)
+
+    decimate_mesh(body, TARGET_TRIS["body"], protect_vgroup=vg_body, protect_factor=1.6)
+    decimate_mesh(top, TARGET_TRIS["outfit_top"], protect_vgroup=vg_top, protect_factor=0.65)
+    decimate_mesh(bottom, TARGET_TRIS["outfit_bottom"], protect_vgroup=vg_bot, protect_factor=0.65)
     decimate_mesh(shoes, TARGET_TRIS["shoes"])
 
-    # Push low-poly clothes outward by 6mm along normals to prevent decimation poke-through
-    for cloth_obj, push in ((top, 0.006), (bottom, 0.004)):
+    # Push low-poly clothes outward along normals to prevent decimation & morph poke-through
+    for cloth_obj, push in ((top, 0.011), (bottom, 0.004)):
+        if hm_id == "elena" and cloth_obj is bottom:
+            # Elena wears leggings under a dress: remove fully hidden upper leggings inside dress (z > 0.68)
+            # and tuck the overlap band (0.46..0.68) inward so zero dark dots ever poke through her dress
+            bm_leg = bmesh.new()
+            bm_leg.from_mesh(cloth_obj.data)
+            del_f = [f for f in bm_leg.faces if all(v.co.z > 0.68 for v in f.verts)]
+            if del_f:
+                bmesh.ops.delete(bm_leg, geom=del_f, context="FACES")
+                loose_v = [v for v in bm_leg.verts if not v.link_faces]
+                if loose_v:
+                    bmesh.ops.delete(bm_leg, geom=loose_v, context="VERTS")
+            bm_leg.to_mesh(cloth_obj.data)
+            bm_leg.free()
+            for v in cloth_obj.data.vertices:
+                if v.co.z > 0.46:
+                    t = min(1.0, (v.co.z - 0.46) / 0.10)
+                    v.co -= v.normal * (0.018 * t)
+                else:
+                    v.co += v.normal * 0.004
+            cloth_obj.data.update()
+            continue
         disp = cloth_obj.modifiers.new(name="PS1PushOut", type="DISPLACE")
         disp.strength = push
         disp.mid_level = 0.0
@@ -719,6 +898,12 @@ def build_one(hm_id, export_glb=False):
         except Exception:
             pass
         apply_modifier(cloth_obj, disp.name)
+
+    # 5b. Restore shape keys (chest_size, hips_size, waist, build) onto decimated PS1 meshes
+    restore_shapekeys_via_bvh(body, sk_snaps["body"])
+    restore_shapekeys_via_bvh(top, sk_snaps["outfit_top"])
+    restore_shapekeys_via_bvh(bottom, sk_snaps["outfit_bottom"])
+    restore_shapekeys_via_bvh(shoes, sk_snaps["shoes"])
 
     # Ensure smooth vertex normals (so normal-outline shader draws silhouette only;
     # Three.js handles flatShading when Shader is OFF) and limit weights to 4 per vertex
@@ -791,6 +976,8 @@ def build_one(hm_id, export_glb=False):
             export_materials="EXPORT",
             export_image_format="AUTO",
             export_skins=True,
+            export_morph=True,
+            export_morph_normal=True,
             export_all_influences=False,
             export_draco_mesh_compression_enable=False,
         )

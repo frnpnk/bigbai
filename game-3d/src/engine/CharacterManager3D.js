@@ -12,6 +12,52 @@ export const CHARACTER_STYLE_LABELS = {
 };
 export const DEFAULT_CHARACTER_STYLE = 'ps1';
 
+export const BODY_SHAPE_STORAGE_KEY = 'ai_bb_3d_body_shapes_v1';
+export const DEFAULT_BODY_SHAPE = Object.freeze({
+  chest_size: 0.0,
+  hips_size: 0.0,
+  waist: 0.0,
+  build: 0.0,
+  height: 1.0
+});
+export const BODY_SHAPE_DEFS = [
+  { key: 'chest_size', label: 'Chest',  min: -0.70, max: 0.85, step: 0.05, defaultValue: 0.0 },
+  { key: 'hips_size',  label: 'Hips',   min: -0.70, max: 0.85, step: 0.05, defaultValue: 0.0 },
+  { key: 'waist',      label: 'Waist',  min: -0.65, max: 0.80, step: 0.05, defaultValue: 0.0 },
+  { key: 'build',      label: 'Build',  min: -0.65, max: 0.85, step: 0.05, defaultValue: 0.0 },
+  { key: 'height',     label: 'Height', min:  0.92, max: 1.08, step: 0.01, defaultValue: 1.0 }
+];
+const BODY_SHAPE_DEF_MAP = Object.fromEntries(BODY_SHAPE_DEFS.map((d) => [d.key, d]));
+
+function clampBodyShape(raw, fallback = DEFAULT_BODY_SHAPE) {
+  const out = {};
+  for (const def of BODY_SHAPE_DEFS) {
+    const val = raw && typeof raw[def.key] === 'number' && Number.isFinite(raw[def.key])
+      ? raw[def.key]
+      : (typeof fallback?.[def.key] === 'number' ? fallback[def.key] : def.defaultValue);
+    out[def.key] = Math.max(def.min, Math.min(def.max, val));
+  }
+  return out;
+}
+
+function loadSavedBodyShapes() {
+  try {
+    const raw = localStorage.getItem(BODY_SHAPE_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveBodyShapes(mapObj) {
+  try {
+    localStorage.setItem(BODY_SHAPE_STORAGE_KEY, JSON.stringify(mapObj));
+  } catch {}
+}
+
+
 // Shared uniform so subtle PS1 vertex snapping can be toggled cleanly at runtime
 export const PS1_SNAP_UNIFORM = { value: 1.0 };
 const PS1_SNAP_GRID = 'vec2(220.0, 124.0)';
@@ -228,6 +274,7 @@ export class CharacterManager3D {
     this.usedRealModels = 0;
     this.usedFallbacks = 0;
     this._styleSeq = 0;
+    this.bodyShapeOverrides = loadSavedBodyShapes();
   }
 
   _modelUrl(hmId, style = this.style) {
@@ -339,6 +386,7 @@ export class CharacterManager3D {
     root.visible = !actor.evicted;
     this.scene.add(root);
     this.actors.set(hm.id, actor);
+    this.applyBodyShape(hm.id);
     this.playAnimation(hm.id, 'idle', true);
   }
 
@@ -399,10 +447,67 @@ export class CharacterManager3D {
       actor.currentClipKey = null;
       actor.currentAction = null;
 
+      this.applyBodyShape(actor.id);
       this.playAnimation(actor.id, prevClipKey, true);
     }
 
     return this.style;
+  }
+
+  getDefaultBodyShape(housemateId) {
+    const hm = this.housematesData.get(housemateId);
+    return clampBodyShape(hm?.bodyShape || null, DEFAULT_BODY_SHAPE);
+  }
+
+  getBodyShape(housemateId) {
+    const def = this.getDefaultBodyShape(housemateId);
+    const saved = this.bodyShapeOverrides[housemateId];
+    return saved ? clampBodyShape({ ...def, ...saved }, def) : def;
+  }
+
+  setBodyShape(housemateId, patch, persist = true) {
+    const cur = this.getBodyShape(housemateId);
+    const next = clampBodyShape({ ...cur, ...(patch || {}) }, cur);
+    this.bodyShapeOverrides[housemateId] = next;
+    if (persist) saveBodyShapes(this.bodyShapeOverrides);
+    this.applyBodyShape(housemateId, next);
+    return next;
+  }
+
+  resetBodyShape(housemateId, persist = true) {
+    delete this.bodyShapeOverrides[housemateId];
+    if (persist) saveBodyShapes(this.bodyShapeOverrides);
+    const def = this.getDefaultBodyShape(housemateId);
+    this.applyBodyShape(housemateId, def);
+    return def;
+  }
+
+  applyBodyShape(housemateId, shapeOverride = null) {
+    const actor = this.actors.get(housemateId);
+    if (!actor || !actor.model) return;
+    const shape = shapeOverride ? clampBodyShape(shapeOverride, this.getDefaultBodyShape(housemateId)) : this.getBodyShape(housemateId);
+
+    // Blocky models ignore body-shape sliders and keep their default uniform scale
+    if (this.style === 'blocky') {
+      actor.model.scale.setScalar(CHAR_SCALE);
+      return;
+    }
+
+    // Apply height via model scale (slight XZ compensation keeps human proportions natural & soles at y=0)
+    const h = shape.height ?? 1.0;
+    const xz = 1.0 + (h - 1.0) * 0.55;
+    actor.model.scale.set(CHAR_SCALE * xz, CHAR_SCALE * h, CHAR_SCALE * xz);
+
+    // Apply morph targets across every mesh in the character (body + all clothing layers)
+    actor.model.traverse((obj) => {
+      if (!obj.isMesh || !obj.morphTargetDictionary || !obj.morphTargetInfluences) return;
+      for (const key of ['chest_size', 'hips_size', 'waist', 'build']) {
+        const idx = obj.morphTargetDictionary[key];
+        if (idx !== undefined) {
+          obj.morphTargetInfluences[idx] = shape[key] ?? 0.0;
+        }
+      }
+    });
   }
 
   playAnimation(housemateId, animKey, immediate = false) {

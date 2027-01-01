@@ -118,6 +118,8 @@ def export_one(blend_path, out_path):
         export_materials="EXPORT",
         export_image_format="AUTO",
         export_skins=True,
+        export_morph=True,
+        export_morph_normal=True,
         export_all_influences=False,
         export_draco_mesh_compression_enable=False,
     )

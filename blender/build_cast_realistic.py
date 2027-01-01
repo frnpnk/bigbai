@@ -548,6 +548,184 @@ def decimate_if_heavy(obj, max_tris):
     bpy.ops.object.modifier_apply(modifier=mod.name)
     obj.select_set(False)
 
+
+MORPH_NAMES = ("chest_size", "hips_size", "waist", "build")
+
+def _barycentric_weights(p, a, b, c):
+    v0 = b - a
+    v1 = c - a
+    v2 = p - a
+    d00 = v0.dot(v0)
+    d01 = v0.dot(v1)
+    d11 = v1.dot(v1)
+    d20 = v2.dot(v0)
+    d21 = v2.dot(v1)
+    denom = d00 * d11 - d01 * d01
+    if abs(denom) < 1e-12:
+        return (1.0, 0.0, 0.0)
+    v = (d11 * d20 - d01 * d21) / denom
+    w = (d00 * d21 - d01 * d20) / denom
+    u = 1.0 - v - w
+    u = max(0.0, min(1.0, u))
+    v = max(0.0, min(1.0, v))
+    w = max(0.0, min(1.0, w))
+    s = u + v + w
+    return (u / s, v / s, w / s) if s > 1e-12 else (1.0, 0.0, 0.0)
+
+def compute_mpfb_morph_snapshots(basemesh, target_objs, rig, is_female):
+    """
+    Compute realistic MPFB2 morph deltas (chest_size, hips_size, waist, build) on basemesh
+    and refitted clothing meshes via HumanService.refit() BEFORE grounding/stripping/decimation.
+    Returns dict: obj.name -> {"verts": (N,3) float64, "tris": list[(i0,i1,i2)], "deltas": {mname: (N,3) float64}}
+    """
+    tdir = LocationService.get_mpfb_data("targets")
+    sex = "female" if is_female else "male"
+    recipes = {
+        "chest_size": (
+            [
+                ("breast/female-young-averagemuscle-averageweight-maxcup-averagefirmness.target.gz", 0.42),
+                ("torso/measure-bust-circ-incr.target.gz", 0.20),
+            ]
+            if is_female else
+            [
+                ("torso/torso-muscle-pectoral-incr.target.gz", 0.60),
+                ("torso/measure-frontchest-dist-incr.target.gz", 0.30),
+                ("torso/torso-scale-depth-incr.target.gz", 0.22),
+            ]
+        ),
+        "hips_size": [
+            ("buttocks/buttocks-volume-incr.target.gz", 0.55),
+            ("hip/hip-scale-horiz-incr.target.gz", 0.38),
+            ("hip/hip-scale-depth-incr.target.gz", 0.32),
+            ("torso/measure-hips-circ-incr.target.gz", 0.20),
+        ],
+        "waist": [
+            ("torso/measure-waist-circ-incr.target.gz", 0.55),
+            ("stomach/stomach-tone-decr.target.gz", 0.22),
+        ],
+        "build": [
+            (f"macrodetails/universal-{sex}-young-maxmuscle-maxweight.target.gz", 0.28),
+        ],
+    }
+
+    # Reference heights (in pre-ground coordinates) for sole anchoring and head/neck fade
+    neck_bone = rig.data.bones.get("neck_01")
+    neck_z = neck_bone.head_local.z if neck_bone else 1.40
+    shoes_obj = next((o for o in target_objs if o.name == "shoes"), None)
+    sole_z = min(v.co.z for v in shoes_obj.data.vertices) if shoes_obj else min(v.co.z for v in basemesh.data.vertices)
+
+    all_objs = [basemesh] + list(target_objs)
+    snapshots = {}
+    for o in all_objs:
+        o.data.calc_loop_triangles()
+        verts = np.array([v.co[:] for v in o.data.vertices], dtype=np.float64)
+        tris = [tuple(lt.vertices) for lt in o.data.loop_triangles]
+        snapshots[o.name] = {"verts": verts, "tris": tris, "deltas": {}}
+
+    for mname in MORPH_NAMES:
+        # Remove any existing shape keys on basemesh
+        if basemesh.data.shape_keys:
+            for kb in list(basemesh.data.shape_keys.key_blocks)[::-1]:
+                basemesh.shape_key_remove(kb)
+
+        loaded = []
+        for idx, (rel_p, weight) in enumerate(recipes[mname]):
+            full_p = os.path.join(tdir, rel_p)
+            if os.path.exists(full_p):
+                sk_name = f"_tmp_{mname}_{idx}"
+                TargetService.load_target(basemesh, full_p, weight=weight, name=sk_name)
+                loaded.append((sk_name, weight))
+            else:
+                print(f"  [morph] WARNING missing target: {rel_p}")
+
+        bpy.context.view_layer.update()
+        HumanService.refit(basemesh)
+        bpy.context.view_layer.update()
+
+        # Compute basemesh delta from loaded shape keys
+        base_v = snapshots[basemesh.name]["verts"]
+        bm_delta = np.zeros_like(base_v)
+        if basemesh.data.shape_keys:
+            kbs = basemesh.data.shape_keys.key_blocks
+            for sk_name, w in loaded:
+                kb = kbs.get(sk_name)
+                if kb is not None:
+                    sk_v = np.array([p.co[:] for p in kb.data], dtype=np.float64)
+                    bm_delta += w * (sk_v - base_v)
+
+        # Damp soles (z < sole_z + 0.08) and above neck for 'build' so feet stay grounded & face/hair never drift
+        def damp_delta(verts, delta):
+            out = delta.copy()
+            zs = verts[:, 2]
+            sole_fade = np.clip((zs - (sole_z + 0.015)) / 0.08, 0.0, 1.0)
+            out *= sole_fade[:, None]
+            if mname == "build":
+                head_fade = np.clip(((neck_z + 0.02) - zs) / 0.08, 0.0, 1.0)
+                out *= head_fade[:, None]
+            return out
+
+        snapshots[basemesh.name]["deltas"][mname] = damp_delta(base_v, bm_delta)
+
+        for o in target_objs:
+            rest_v = snapshots[o.name]["verts"]
+            new_v = np.array([v.co[:] for v in o.data.vertices], dtype=np.float64)
+            snapshots[o.name]["deltas"][mname] = damp_delta(rest_v, new_v - rest_v)
+
+        # Clean up temporary shape keys on basemesh and restore clothing vertices to rest
+        if basemesh.data.shape_keys:
+            for kb in list(basemesh.data.shape_keys.key_blocks)[::-1]:
+                basemesh.shape_key_remove(kb)
+        for o in target_objs:
+            rest_v = snapshots[o.name]["verts"]
+            for i, v in enumerate(o.data.vertices):
+                v.co.x = rest_v[i, 0]
+                v.co.y = rest_v[i, 1]
+                v.co.z = rest_v[i, 2]
+            o.data.update()
+        bpy.context.view_layer.update()
+
+    return snapshots
+
+def apply_morph_snapshots_via_bvh(obj, snap, z_shift=0.0):
+    """Project pre-decimation morph deltas onto obj's current geometry via BVHTree barycentric interpolation."""
+    src_verts_np = snap["verts"].copy()
+    src_verts_np[:, 2] += z_shift
+    src_vecs = [Vector(v) for v in src_verts_np]
+    tris = snap["tris"]
+    bvh = BVHTree.FromPolygons(src_vecs, tris)
+
+    # Clear existing shape keys if any
+    if obj.data.shape_keys:
+        for kb in list(obj.data.shape_keys.key_blocks)[::-1]:
+            obj.shape_key_remove(kb)
+
+    # Precompute closest triangle + barycentric weights for every target vertex
+    n_verts = len(obj.data.vertices)
+    tri_indices = [0] * n_verts
+    bary = [(1.0, 0.0, 0.0)] * n_verts
+    for i, v in enumerate(obj.data.vertices):
+        loc, _norm, tidx, _dist = bvh.find_nearest(v.co)
+        if tidx is None:
+            continue
+        tri_indices[i] = tidx
+        i0, i1, i2 = tris[tidx]
+        bary[i] = _barycentric_weights(loc, src_vecs[i0], src_vecs[i1], src_vecs[i2])
+
+    obj.shape_key_add(name="Basis", from_mix=False)
+    for mname in MORPH_NAMES:
+        d_arr = snap["deltas"][mname]
+        sk = obj.shape_key_add(name=mname, from_mix=False)
+        sk.slider_min = -1.0
+        sk.slider_max = 1.0
+        sk.value = 0.0
+        for i, v in enumerate(obj.data.vertices):
+            i0, i1, i2 = tris[tri_indices[i]]
+            u, w1, w2 = bary[i]
+            dx = u * d_arr[i0, 0] + w1 * d_arr[i1, 0] + w2 * d_arr[i2, 0]
+            dy = u * d_arr[i0, 1] + w1 * d_arr[i1, 1] + w2 * d_arr[i2, 1]
+            dz = u * d_arr[i0, 2] + w1 * d_arr[i1, 2] + w2 * d_arr[i2, 2]
+            sk.data[i].co = Vector((v.co.x + dx, v.co.y + dy, v.co.z + dz))
+
 def ground_character(rig, meshes):
     """Shift all armature edit bones and all mesh vertices in Z so shoe soles sit at Z = 0.0 with origins at (0,0,0)."""
     bpy.context.view_layer.update()
@@ -577,6 +755,7 @@ def ground_character(rig, meshes):
         bpy.ops.object.mode_set(mode="OBJECT")
         rig.select_set(False)
         bpy.context.view_layer.update()
+    return dz
 
 def normalize_skin_weights(meshes):
     """Limit vertex influences to 4 (glTF max) and normalize weights so Three.js skinning matches Blender."""
@@ -965,9 +1144,13 @@ def build_housemate(spec, asset_maps):
     outfit_bottom = attach(asset_maps["clothes"], spec["bottom_asset"], "Clothes", "outfit_bottom")
     shoes = attach(asset_maps["clothes"], spec["shoes_asset"], "Clothes", "shoes")
 
+    # 3b. Compute MPFB2 morph deltas (chest_size, hips_size, waist, build) via HumanService.refit BEFORE grounding/decimation
+    is_female = spec["macro"].get("gender", 0.5) < 0.5
+    morph_snaps = compute_mpfb_morph_snapshots(basemesh, [outfit_top, outfit_bottom, shoes], rig, is_female)
+
     # Ground character (shift mesh verts + edit bones together so soles sit at Z=0 and bones match 100%)
     all_meshes = [basemesh, eyes, eyebrows, hair, outfit_top, outfit_bottom, shoes]
-    ground_character(rig, all_meshes)
+    ground_dz = ground_character(rig, all_meshes)
 
     # Trim full-suit trousers when using double-breasted jacket only
     if spec.get("top_jacket_only"):
@@ -984,6 +1167,10 @@ def build_housemate(spec, asset_maps):
     decimate_if_heavy(outfit_bottom, 2200)
     decimate_if_heavy(shoes, 1400)
     decimate_if_heavy(hair, 2600)
+
+    # 5b. Project MPFB2 morph targets onto final realistic meshes (body, outfit_top, outfit_bottom, shoes)
+    for m_obj in (basemesh, outfit_top, outfit_bottom, shoes):
+        apply_morph_snapshots_via_bvh(m_obj, morph_snaps[m_obj.name], z_shift=ground_dz)
 
     # 6. Clean, palette-matched materials (lightweight packed textures for eyes/brows/hair)
     skin_mat = make_principled_mat(f"{hm_id}_skin", spec["skin"], roughness=0.68)

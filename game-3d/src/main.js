@@ -1,6 +1,6 @@
 import { Simulation } from './engine/Simulation.js';
 import { HouseRenderer } from './engine/HouseRenderer.js';
-import { CHARACTER_STYLE_LABELS } from './engine/CharacterManager3D.js';
+import { CHARACTER_STYLE_LABELS, BODY_SHAPE_DEFS } from './engine/CharacterManager3D.js';
 import { ROOMS } from './data/rooms.js';
 
 const STORAGE_KEY = 'ai_big_brother_settings_v1';
@@ -32,6 +32,7 @@ let speed = 1;
 const SPEEDS = [1, 2, 4];
 let loopTimer = null;
 let selectedHousemateId = 'elena';
+let bodyShapePanelOpen = false;
 let activeRoomFilter = 'all';
 let activeCamMode = 'all';
 let bannerTimeout = null;
@@ -251,6 +252,33 @@ function renderInspector() {
     )
     .join('');
 
+
+  const isBlockyStyle = renderer?.characterStyle === 'blocky';
+  const curShape = renderer?.getBodyShape(h.id) || { chest_size: 0, hips_size: 0, waist: 0, build: 0, height: 1.0 };
+  const formatShapeVal = (key, val) => (key === 'height'
+    ? `${Math.round(val * 100)}%`
+    : `${val >= 0 ? '+' : ''}${Math.round(val * 100)}%`);
+  const shapeSlidersHtml = BODY_SHAPE_DEFS.map((d) => {
+    const val = curShape[d.key] ?? d.defaultValue;
+    return `
+      <div class="shape-row">
+        <label class="shape-label" for="shape-${d.key}">${d.label}</label>
+        <input
+          id="shape-${d.key}"
+          class="shape-slider"
+          type="range"
+          min="${d.min}"
+          max="${d.max}"
+          step="${d.step}"
+          value="${val}"
+          data-shape-key="${d.key}"
+          ${isBlockyStyle ? 'disabled' : ''}
+        />
+        <span class="shape-val" data-shape-val="${d.key}">${formatShapeVal(d.key, val)}</span>
+      </div>
+    `;
+  }).join('');
+
   elInspector.innerHTML = `
     <div class="insp-header">
       <img class="insp-avatar" src="${portraitUrl}" alt="${h.name}" />
@@ -266,6 +294,17 @@ function renderInspector() {
       <div class="thought-text">"${escapeHtml(h.currentThought)}"</div>
     </div>
 
+    <details class="insp-section body-shape-section" id="body-shape-details" ${bodyShapePanelOpen ? 'open' : ''}>
+      <summary class="shape-summary">
+        <span>Body Shape</span>
+        <button type="button" class="shape-reset-btn" id="btn-reset-body-shape" ${isBlockyStyle ? 'disabled' : ''}>Reset</button>
+      </summary>
+      <div class="shape-body">
+        ${isBlockyStyle ? '<div class="shape-note">Switch Chars to PS1 or Realistic to adjust body shape.</div>' : ''}
+        ${shapeSlidersHtml}
+      </div>
+    </details>
+
     <div class="insp-section">
       <h4>Hidden Agenda &amp; Flaw</h4>
       <div style="font-size:11px;color:#e2e8f0;line-height:1.4;margin-bottom:5px"><strong>Agenda:</strong> ${escapeHtml(h.hiddenAgenda)}</div>
@@ -279,6 +318,7 @@ function renderInspector() {
       ${renderBar('Mood', h.needs.mood, '#4ade80')}
     </div>
 
+
     <div class="insp-section">
       <h4>Directional Relationships</h4>
       ${relHtml}
@@ -289,6 +329,40 @@ function renderInspector() {
       <div class="mem-list">${memHtml}</div>
     </div>
   `;
+
+  const detailsEl = elInspector.querySelector('#body-shape-details');
+  if (detailsEl) {
+    detailsEl.addEventListener('toggle', () => {
+      bodyShapePanelOpen = detailsEl.open;
+    });
+  }
+  elInspector.querySelectorAll('.shape-slider').forEach((input) => {
+    input.addEventListener('input', (e) => {
+      if (!renderer) return;
+      const key = e.target.dataset.shapeKey;
+      const val = parseFloat(e.target.value);
+      const updated = renderer.setBodyShape(h.id, { [key]: val }, true);
+      const valEl = elInspector.querySelector(`[data-shape-val="${key}"]`);
+      if (valEl && updated) valEl.textContent = formatShapeVal(key, updated[key]);
+    });
+  });
+  const resetBtn = elInspector.querySelector('#btn-reset-body-shape');
+  if (resetBtn) {
+    resetBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!renderer) return;
+      const def = renderer.resetBodyShape(h.id, true);
+      if (def) {
+        BODY_SHAPE_DEFS.forEach((d) => {
+          const inp = elInspector.querySelector(`[data-shape-key="${d.key}"]`);
+          const valEl = elInspector.querySelector(`[data-shape-val="${d.key}"]`);
+          if (inp) inp.value = String(def[d.key]);
+          if (valEl) valEl.textContent = formatShapeVal(d.key, def[d.key]);
+        });
+      }
+    });
+  }
 }
 
 function renderBar(label, val, color) {
@@ -544,8 +618,24 @@ window.__bb3d = {
     if (!renderer) return null;
     const applied = await renderer.setCharacterStyle(style);
     updateCharStyleUI();
+    renderInspector();
     return applied;
-  }
+  },
+  setBodyShape(housemateId, patch, persist = true) {
+    const res = renderer ? renderer.setBodyShape(housemateId, patch, persist) : null;
+    if (housemateId === selectedHousemateId) renderInspector();
+    return res;
+  },
+  resetBodyShape(housemateId, persist = true) {
+    const res = renderer ? renderer.resetBodyShape(housemateId, persist) : null;
+    if (housemateId === selectedHousemateId) renderInspector();
+    return res;
+  },
+  setBodyShapePanelOpen(open) {
+    bodyShapePanelOpen = Boolean(open);
+    renderInspector();
+  },
+  selectHousemate
 };
 
 // Boot application

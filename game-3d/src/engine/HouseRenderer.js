@@ -319,6 +319,18 @@ export class HouseRenderer {
     return this.setCharacterStyle(next, true);
   }
 
+  getBodyShape(housemateId) {
+    return this.charManager ? this.charManager.getBodyShape(housemateId) : null;
+  }
+
+  setBodyShape(housemateId, patch, persist = true) {
+    return this.charManager ? this.charManager.setBodyShape(housemateId, patch, persist) : null;
+  }
+
+  resetBodyShape(housemateId, persist = true) {
+    return this.charManager ? this.charManager.resetBodyShape(housemateId, persist) : null;
+  }
+
   setPs1VertexSnap(enabled) {
     PS1_SNAP_UNIFORM.value = enabled ? 1.0 : 0.0;
   }

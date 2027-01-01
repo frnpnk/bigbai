@@ -23,6 +23,7 @@ export const INITIAL_HOUSEMATES = [
       outfitSecondary: '#fef3c7',
       pantsColor: '#2d3748'
     },
+    bodyShape: { chest_size: 0, hips_size: 0, waist: 0, build: 0, height: 1.0 },
     startRoom: 'kitchen',
     needs: { energy: 82, hunger: 74, mood: 78 },
     relationships: {
@@ -51,6 +52,7 @@ export const INITIAL_HOUSEMATES = [
       outfitSecondary: '#fbcfe8',
       pantsColor: '#1f2937'
     },
+    bodyShape: { chest_size: 0, hips_size: 0, waist: 0, build: 0, height: 1.0 },
     startRoom: 'living_room',
     needs: { energy: 76, hunger: 68, mood: 72 },
     relationships: {
@@ -79,6 +81,7 @@ export const INITIAL_HOUSEMATES = [
       outfitSecondary: '#bae6fd',
       pantsColor: '#334155'
     },
+    bodyShape: { chest_size: 0, hips_size: 0, waist: 0, build: 0, height: 1.0 },
     startRoom: 'garden',
     needs: { energy: 70, hunger: 72, mood: 82 },
     relationships: {
@@ -107,6 +110,7 @@ export const INITIAL_HOUSEMATES = [
       outfitSecondary: '#e9d5ff',
       pantsColor: '#18181b'
     },
+    bodyShape: { chest_size: 0, hips_size: 0, waist: 0, build: 0, height: 1.0 },
     startRoom: 'living_room',
     needs: { energy: 84, hunger: 66, mood: 68 },
     relationships: {
@@ -135,6 +139,7 @@ export const INITIAL_HOUSEMATES = [
       outfitSecondary: '#fecdd3',
       pantsColor: '#1e293b'
     },
+    bodyShape: { chest_size: 0, hips_size: 0, waist: 0, build: 0, height: 1.0 },
     startRoom: 'garden',
     needs: { energy: 78, hunger: 70, mood: 80 },
     relationships: {
@@ -163,6 +168,7 @@ export const INITIAL_HOUSEMATES = [
       outfitSecondary: '#dcfce7',
       pantsColor: '#1c1917'
     },
+    bodyShape: { chest_size: 0, hips_size: 0, waist: 0, build: 0, height: 1.0 },
     startRoom: 'kitchen',
     needs: { energy: 88, hunger: 62, mood: 66 },
     relationships: {
