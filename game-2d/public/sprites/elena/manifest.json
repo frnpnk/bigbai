@@ -1,0 +1,50 @@
+{
+  "frameWidth": 256,
+  "frameHeight": 256,
+  "actions": {
+    "idle": {
+      "frames": 4,
+      "fps": 6
+    },
+    "walk": {
+      "frames": 8,
+      "fps": 10
+    },
+    "sit": {
+      "frames": 4,
+      "fps": 6
+    },
+    "sleep": {
+      "frames": 4,
+      "fps": 4
+    },
+    "cook": {
+      "frames": 6,
+      "fps": 8
+    },
+    "chat": {
+      "frames": 6,
+      "fps": 8
+    },
+    "whisper": {
+      "frames": 6,
+      "fps": 6
+    },
+    "argue": {
+      "frames": 6,
+      "fps": 10
+    },
+    "flirt": {
+      "frames": 6,
+      "fps": 8
+    },
+    "hug": {
+      "frames": 6,
+      "fps": 8
+    },
+    "interact": {
+      "frames": 6,
+      "fps": 8
+    }
+  }
+}

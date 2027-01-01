@@ -1,0 +1,73 @@
+# THE HOUSE 3D — AI Big Brother (Real-Time 3D Pixel-Shader Edition)
+
+A real-time 3D pixel-art version of **THE HOUSE** (AI Big Brother) built with **Three.js**, **GSAP**, and **Vite**. It preserves the entire autonomous AI simulation, private room-scoped memories, Diary Room confessionals, eviction ceremonies, OpenRouter LLM hook (default `thedrummer/cydonia-24b-v4.1`), and offline Demo AI mode—while replacing the 2D sprite renderer with a low-resolution 3D pixel-shader pipeline and your six rigged Blender 3D housemates.
+
+---
+
+## Quick Start
+
+```bash
+npm install
+npm run dev
+```
+
+Open the local URL printed by Vite (e.g. `http://localhost:5173`).
+To create a production bundle:
+
+```bash
+npm run build
+npm run preview
+```
+
+---
+
+## How the 3D Pixel-Art Pipeline Works
+
+All 3D pixel-shader logic lives in `src/engine/PixelShaderPipeline.js`:
+
+1. **Low-Resolution Render Targets**: The scene renders into a low-res Color+Depth `WebGLRenderTarget` (default **400×225**, aspect-matched to the viewport) and a low-res Normal `WebGLRenderTarget`, both using `THREE.NearestFilter`.
+2. **3-Band Stepped Toon Shading**: Every room surface, prop, and housemate mesh uses `THREE.MeshToonMaterial` bound to a 3-texel `DataTexture` gradient map (`NearestFilter`, shadow / midtone / highlight).
+3. **1px Dark Pixel Outlines**: A fullscreen post-process fragment shader compares 4-neighbour depth and surface normal values in low-res texel space to draw crisp 1px silhouettes and subtle internal creases, then upscales to the display canvas with nearest-neighbour filtering.
+4. **Pixel-Grid Camera Snapping**: In `src/engine/HouseRenderer.js`, the orthographic isometric camera snaps its target along the camera's local right/up axes to integer multiples of world-units-per-pixel before each frame—preventing edge shimmer during GSAP camera pans.
+5. **Night-Vision & CRT**: Toggling **NV Cam** activates the phosphor-green post-process shader (luminance boost, pixel grain, vignette). **CRT** toggles the subtle scanline overlay.
+
+### Tweaking Pixel Resolution, Outlines & Toon Bands
+
+- **Live in the UI**: Click the **PX: 400×225** button in the top bar to cycle between `320×180` (chunky retro), `400×225` (default), and `480×270` (sharper).
+- **Custom Presets**: Edit `PIXEL_PRESETS` in `src/engine/PixelShaderPipeline.js`.
+- **Outline thickness / sensitivity**: Adjust `uDepthThreshold` (default `0.011`), `uNormalThreshold` (default `0.52`), `uOutlineColor`, and `uOutlineStrength` in `PixelShaderPipeline`.
+- **Toon bands**: Edit the `Uint8Array` inside `getToonGradientMap()` (e.g. add a 4th value and change width from `3` to `4` for 4-band shading).
+
+---
+
+## Re-Exporting Models from Blender
+
+All six housemates (`marco`, `elena`, `devon`, `sora`, `camila`, `viktor`) were exported from `/workspace/pixel-sprites/characters/<id>.blend` into `public/models/<id>.glb` using `tools/export_glb.py`.
+
+Each `.glb` contains the rigged character meshes, armature, exported base colors (extracted from the `PixelToonShader` node group into glTF Principled BSDF so Three.js can re-bind them to 3-band toon materials), and all 11 animation clips (`idle`, `walk`, `sit`, `sleep`, `cook`, `chat`, `whisper`, `argue`, `flirt`, `hug`, `interact`).
+
+To re-export after editing a character or adding new animations in Blender 4.2+:
+
+```bash
+blender -b -P tools/export_glb.py -- --in /path/to/characters --out ./public/models
+```
+
+On Windows PowerShell:
+
+```powershell
+& "C:\Program Files\Blender Foundation\Blender 4.2\blender.exe" -b -P tools\export_glb.py -- --in ..\pixel-sprites\characters --out public\models
+```
+
+You can also export a single housemate:
+
+```bash
+blender -b -P tools/export_glb.py -- --in /path/to/characters --out ./public/models --ids marco
+```
+
+---
+
+## Adding New Animations & AI Actions
+
+1. **In Blender**: Create a new Action on the character's armature (e.g. `dance` or `stretch`) and re-run `tools/export_glb.py`. Every Action in the `.blend` file is automatically pushed to an NLA track and exported as a named clip inside the `.glb`.
+2. **In the Game**: Register the action in `src/data/actions.js` with `animation: 'dance'`.
+3. **Fallback Safety**: Any unknown action invented by an LLM automatically resolves through `resolveAction()` in `src/data/actions.js` and falls back to the `interact` animation clip + emote + caption.

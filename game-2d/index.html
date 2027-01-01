@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>THE HOUSE — AI Big Brother Live Simulation</title>
+  <link rel="stylesheet" href="./src/styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Top Studio Broadcast Header -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="live-dot"></span>
+        <span class="brand-title">THE HOUSE</span>
+        <span class="brand-sub">AI BIG BROTHER</span>
+        <span id="phase-badge" class="phase-badge">DAY 1 · MORNING</span>
+        <span id="ai-mode-badge" class="mode-badge">DEMO AI</span>
+      </div>
+
+      <div class="controls">
+        <button id="btn-play" class="btn btn-primary" title="Play / Pause simulation">▶ Play</button>
+        <button id="btn-speed" class="btn" title="Cycle simulation speed">1x</button>
+        <button id="btn-step" class="btn" title="Advance one housemate turn">Step Turn</button>
+        <button id="btn-phase" class="btn" title="Advance to next time of day">Next Phase</button>
+        <span class="divider"></span>
+        <button id="btn-confessional" class="btn btn-diary" title="Send a housemate into the Diary Room">Confessional</button>
+        <button id="btn-eviction" class="btn btn-warn" title="Run Nominations & Eviction Ceremony">Eviction</button>
+        <span class="divider"></span>
+        <button id="btn-nightvision" class="btn" title="Toggle Night-Vision camera">NV Cam</button>
+        <button id="btn-crt" class="btn active" title="Toggle subtle CRT scanlines">CRT</button>
+        <button id="btn-sprite-test" class="btn" title="Load/preview a local 256x256 Blender PNG sprite strip">🖼 256px Sprite</button>
+        <button id="btn-settings" class="btn" title="Configure OpenRouter AI or Demo Mode">⚙ AI</button>
+      </div>
+    </header>
+
+    <!-- Main Studio Workspace -->
+    <main class="workspace">
+      <!-- Left: Pixel-Art House CCTV Stage -->
+      <section class="stage-panel">
+        <!-- Director Camera Switcher Bar -->
+        <div id="cam-bar" class="cam-bar">
+          <span class="cam-bar-label">DIRECTOR CAM:</span>
+          <button class="cam-btn active" data-cam="all">ALL CAMS (Overview)</button>
+          <button class="cam-btn" data-cam="hallway">CAM 01 · Hallway</button>
+          <button class="cam-btn" data-cam="living_room">CAM 02 · Living</button>
+          <button class="cam-btn" data-cam="kitchen">CAM 03 · Kitchen</button>
+          <button class="cam-btn" data-cam="bedroom">CAM 04 · Bedroom</button>
+          <button class="cam-btn" data-cam="garden">CAM 05 · Garden</button>
+          <button class="cam-btn cam-btn-diary" data-cam="diary_room">CAM 06 · Diary</button>
+        </div>
+
+        <div id="stage-frame" class="stage-frame crt-on">
+          <div id="canvas-mount" class="canvas-mount"></div>
+
+          <!-- CCTV HUD Overlay -->
+          <div class="cctv-hud-top">
+            <div class="cctv-cam"><span class="rec-dot"></span> <span id="cctv-cam-label">LIVE · ALL CAMS · FULL HOUSE</span></div>
+            <div id="cctv-clock" class="cctv-clock">DAY 01 · 09:00 · MORNING</div>
+          </div>
+
+          <div class="cctv-hud-bottom">
+            <span id="stage-hint">CLICK ANY ROOM LABEL FOR CLOSE-UP CCTV · CLICK ANY HOUSEMATE TO INSPECT</span>
+            <span id="nv-indicator" class="nv-tag hidden">NIGHT VISION ACTIVE</span>
+          </div>
+
+          <!-- Interactive Mini-Map (shown in Room CCTV Cam close-up mode) -->
+          <div id="minimap" class="minimap hidden">
+            <div class="minimap-header">
+              <span>HOUSE MINI-MAP</span>
+              <button id="minimap-all-btn" class="minimap-all-btn">ALL</button>
+            </div>
+            <div id="minimap-grid" class="minimap-grid">
+              <button class="mm-room mm-living" data-cam="living_room">
+                <span class="mm-name">Living</span>
+                <div class="mm-dots" data-dots="living_room"></div>
+              </button>
+              <button class="mm-room mm-kitchen" data-cam="kitchen">
+                <span class="mm-name">Kitchen</span>
+                <div class="mm-dots" data-dots="kitchen"></div>
+              </button>
+              <button class="mm-room mm-diary" data-cam="diary_room">
+                <span class="mm-name">Diary</span>
+                <div class="mm-dots" data-dots="diary_room"></div>
+              </button>
+              <button class="mm-room mm-hallway" data-cam="hallway">
+                <span class="mm-name">Hallway</span>
+                <div class="mm-dots" data-dots="hallway"></div>
+              </button>
+              <button class="mm-room mm-bedroom" data-cam="bedroom">
+                <span class="mm-name">Bedroom</span>
+                <div class="mm-dots" data-dots="bedroom"></div>
+              </button>
+              <button class="mm-room mm-garden" data-cam="garden">
+                <span class="mm-name">Garden</span>
+                <div class="mm-dots" data-dots="garden"></div>
+              </button>
+            </div>
+          </div>
+
+          <!-- Dramatic Broadcast Banner -->
+          <div id="broadcast-banner" class="broadcast-banner hidden">
+            <div id="banner-title" class="banner-title">BIG BROTHER BROADCAST</div>
+            <div id="banner-subtitle" class="banner-subtitle"></div>
+          </div>
+        </div>
+
+        <!-- Housemate Roster Strip -->
+        <div id="roster-strip" class="roster-strip"></div>
+      </section>
+
+      <!-- Right: Producer Control Sidebar -->
+      <aside class="sidebar">
+        <!-- Big Brother Broadcast Box -->
+        <div class="broadcast-box">
+          <div class="section-label">BIG BROTHER BROADCAST / TWIST</div>
+          <div class="broadcast-input-row">
+            <input
+              id="broadcast-input"
+              type="text"
+              placeholder="Drop a twist or announcement into every agent's memory..."
+            />
+            <button id="btn-broadcast" class="btn btn-danger">Send</button>
+          </div>
+          <div class="quick-twists">
+            <button class="chip" data-twist="Twist: Food rations are cut in half until tomorrow morning.">Cut Rations</button>
+            <button class="chip" data-twist="Secret Alert: One housemate is secretly immune from the next eviction.">Immunity Rumour</button>
+            <button class="chip" data-twist="Big Brother Task: Pair up in the Living Room and confess who you trust least.">Trust Task</button>
+          </div>
+        </div>
+
+        <!-- Sidebar Tabs -->
+        <div class="sidebar-tabs">
+          <button id="tab-feed" class="tab-btn active">Live House Feed</button>
+          <button id="tab-inspector" class="tab-btn">Housemate Inspector</button>
+        </div>
+
+        <!-- Tab 1: Live Feed -->
+        <div id="panel-feed" class="tab-panel active">
+          <div class="feed-filter-bar">
+            <label for="room-filter">Room:</label>
+            <select id="room-filter">
+              <option value="all">All Rooms (House-wide)</option>
+              <option value="living_room">Living Room</option>
+              <option value="kitchen">Kitchen</option>
+              <option value="bedroom">Bedroom</option>
+              <option value="garden">Garden / Pool</option>
+              <option value="diary_room">Diary Room</option>
+              <option value="hallway">Hallway / Lounge</option>
+            </select>
+          </div>
+          <div id="feed-list" class="feed-list"></div>
+        </div>
+
+        <!-- Tab 2: Inspector -->
+        <div id="panel-inspector" class="tab-panel">
+          <div id="inspector-content" class="inspector-content">
+            <p class="empty-hint">Click any housemate on the house canvas or roster bar to inspect their stats, relationships, hidden thought, and private memory log.</p>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- AI Settings Modal -->
+  <div id="settings-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>AI Engine Settings</h2>
+        <button id="btn-close-settings" class="btn-icon">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="field">
+          <label>AI Mode</label>
+          <div class="mode-toggle">
+            <label class="radio-card">
+              <input type="radio" name="ai-mode" value="demo" checked />
+              <div>
+                <strong>Demo AI (Offline)</strong>
+                <span>Runs instantly with zero API key. Memory-aware &amp; reactive.</span>
+              </div>
+            </label>
+            <label class="radio-card">
+              <input type="radio" name="ai-mode" value="openrouter" />
+              <div>
+                <strong>OpenRouter Live AI</strong>
+                <span>Calls OpenRouter directly from your browser using your own key.</span>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="openrouter-key">OpenRouter API Key (saved only in browser localStorage)</label>
+          <input id="openrouter-key" type="password" placeholder="sk-or-v1-..." autocomplete="off" />
+        </div>
+
+        <div class="field">
+          <label for="openrouter-model">OpenRouter Model ID</label>
+          <input id="openrouter-model" type="text" value="thedrummer/cydonia-24b-v4.1" />
+          <small>Default: <code>thedrummer/cydonia-24b-v4.1</code>. Any OpenRouter chat model works.</small>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-reset-sim" class="btn btn-warn">Reset Season</button>
+        <div style="flex:1"></div>
+        <button id="btn-cancel-settings" class="btn">Cancel</button>
+        <button id="btn-save-settings" class="btn btn-primary">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Test Custom 256x256 Blender PNG Sprite Modal -->
+  <div id="sprite-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Test Custom 256×256 Sprite Strip</h2>
+        <button id="btn-close-sprite" class="btn-icon">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size:12px;color:#cbd5e1;line-height:1.45">
+          Preview any horizontal PNG sprite strip from Blender live in Room CCTV Cam mode—no dev-server restart needed.
+          Frame count is auto-calculated as <code>imageWidth ÷ frameHeight</code>.
+        </p>
+        <div class="field-row">
+          <div class="field" style="flex:1">
+            <label for="sprite-housemate">Housemate</label>
+            <select id="sprite-housemate">
+              <option value="elena">Elena (has sample 256px PNGs)</option>
+              <option value="marco">Marco</option>
+              <option value="devon">Devon</option>
+              <option value="sora">Sora</option>
+              <option value="camila">Camila</option>
+              <option value="viktor">Viktor</option>
+            </select>
+          </div>
+          <div class="field" style="flex:1">
+            <label for="sprite-action">Action Clip</label>
+            <select id="sprite-action">
+              <option value="idle">idle (default fallback)</option>
+              <option value="walk">walk</option>
+              <option value="chat">chat</option>
+              <option value="whisper">whisper</option>
+              <option value="argue">argue</option>
+              <option value="flirt">flirt</option>
+              <option value="hug">hug</option>
+              <option value="cook">cook</option>
+              <option value="sit">sit</option>
+              <option value="sleep">sleep</option>
+              <option value="interact">interact</option>
+            </select>
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field" style="flex:1">
+            <label for="sprite-fps">FPS</label>
+            <input id="sprite-fps" type="number" min="1" max="30" value="6" />
+          </div>
+          <div class="field" style="flex:1">
+            <label for="sprite-anchor-y">Anchor Y (feet)</label>
+            <input id="sprite-anchor-y" type="number" step="0.02" min="0.5" max="1" value="0.92" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="sprite-file">Horizontal PNG Sprite Strip (e.g. 1024×256 for 4 frames)</label>
+          <input id="sprite-file" type="file" accept="image/png" />
+        </div>
+        <div id="sprite-status" class="sprite-status">Loaded on boot: Elena (idle.png · 4f, walk.png · 8f)</div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-cancel-sprite" class="btn">Close</button>
+        <button id="btn-apply-sprite" class="btn btn-primary">Load &amp; Jump to Room Cam</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
