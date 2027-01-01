@@ -1,6 +1,7 @@
 import { Simulation } from './engine/Simulation.js';
 import { HouseRenderer } from './engine/HouseRenderer.js';
-import { CHARACTER_STYLE_LABELS, BODY_SHAPE_DEFS, getBodyShapeDefs, OUTFITS, OUTFIT_LABELS } from './engine/CharacterManager3D.js';
+import { BODY_SHAPE_LIMITS } from './data/bodyShapeConfig.js';
+import { CHARACTER_STYLE_LABELS, DEFAULT_CHARACTER_STYLE, BODY_SHAPE_DEFS, OUTFITS, OUTFIT_LABELS } from './engine/CharacterManager3D.js';
 import { ROOMS } from './data/rooms.js';
 
 const STORAGE_KEY = 'ai_big_brother_settings_v1';
@@ -258,7 +259,9 @@ function renderInspector() {
   const formatShapeVal = (key, val) => (key === 'height'
     ? `${Math.round(val * 100)}%`
     : `${val >= 0 ? '+' : ''}${Math.round(val * 100)}%`);
-  const shapeSlidersHtml = getBodyShapeDefs(renderer?.characterStyle).map((d) => {
+  const shapeStyle = BODY_SHAPE_LIMITS[renderer?.characterStyle] ? renderer.characterStyle : DEFAULT_CHARACTER_STYLE;
+  const shapeSlidersHtml = BODY_SHAPE_DEFS.map((d) => {
+    const limits = BODY_SHAPE_LIMITS[shapeStyle][d.key];
     const val = curShape[d.key] ?? d.defaultValue;
     return `
       <div class="shape-row">
@@ -267,8 +270,8 @@ function renderInspector() {
           id="shape-${d.key}"
           class="shape-slider"
           type="range"
-          min="${d.min}"
-          max="${d.max}"
+          min="${limits.min}"
+          max="${limits.max}"
           step="${d.step}"
           value="${val}"
           data-shape-key="${d.key}"

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { BODY_SHAPE_LIMITS } from '../data/bodyShapeConfig.js';
 import { prepareOutfitCoverage, updateOutfitCoverage } from './OutfitCoverage.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { getToonGradientMap, makeToonMaterial } from './PixelShaderPipeline.js';
@@ -21,19 +22,18 @@ export const DEFAULT_BODY_SHAPE = Object.freeze({
   build: 0.0,
   height: 1.0
 });
-// Morph influences are shared by every character style. Blocky allows a larger
-// chest and hip range; the other styles retain their existing limits.
+// All slider ranges are defined in src/data/bodyShapeConfig.js.
+export { BODY_SHAPE_LIMITS };
 export const BODY_SHAPE_DEFS = [
-  { key: 'chest_size', label: 'Chest',  min: -1.00, max: 1.25, step: 0.05, defaultValue: 0.0 },
-  { key: 'hips_size',  label: 'Hips',   min: -1.00, max: 1.25, step: 0.05, defaultValue: 0.0 },
-  { key: 'waist',      label: 'Waist',  min: -1.00, max: 1.25, step: 0.05, defaultValue: 0.0 },
-  { key: 'build',      label: 'Build',  min: -1.00, max: 1.25, step: 0.05, defaultValue: 0.0 },
-  { key: 'height',     label: 'Height', min:  0.85, max: 1.15, step: 0.01, defaultValue: 1.0 }
+  { key: 'chest_size', label: 'Chest',  step: 0.05, defaultValue: 0.0 },
+  { key: 'hips_size',  label: 'Hips',   step: 0.05, defaultValue: 0.0 },
+  { key: 'waist',      label: 'Waist',  step: 0.05, defaultValue: 0.0 },
+  { key: 'build',      label: 'Build',  step: 0.05, defaultValue: 0.0 },
+  { key: 'height',     label: 'Height', step: 0.01, defaultValue: 1.0 }
 ];
 export function getBodyShapeDefs(style = DEFAULT_CHARACTER_STYLE) {
-  return BODY_SHAPE_DEFS.map((d) => style === 'blocky' && (d.key === 'chest_size' || d.key === 'hips_size')
-    ? { ...d, max: 1.75 }
-    : { ...d });
+  const limits = BODY_SHAPE_LIMITS[style] || BODY_SHAPE_LIMITS[DEFAULT_CHARACTER_STYLE];
+  return BODY_SHAPE_DEFS.map((d) => ({ ...d, min: limits[d.key].min, max: limits[d.key].max }));
 }
 
 function clampBodyShape(raw, fallback = DEFAULT_BODY_SHAPE, style = DEFAULT_CHARACTER_STYLE) {
@@ -52,7 +52,28 @@ function loadSavedBodyShapes() {
     const raw = localStorage.getItem(BODY_SHAPE_STORAGE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : {};
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    // Clamp loaded values to the union of the configured style limits so that
+    // values allowed by another style survive a style switch.
+    const out = {};
+    for (const [id, saved] of Object.entries(parsed)) {
+      if (!saved || typeof saved !== 'object') continue;
+      const shape = { ...saved };
+      for (const { key } of BODY_SHAPE_DEFS) {
+        if (!(key in shape)) continue;
+        const val = shape[key];
+        if (typeof val !== 'number' || !Number.isFinite(val)) {
+          delete shape[key];
+          continue;
+        }
+        const ranges = Object.values(BODY_SHAPE_LIMITS).map((limits) => limits[key]);
+        const min = Math.min(...ranges.map((r) => r.min));
+        const max = Math.max(...ranges.map((r) => r.max));
+        shape[key] = Math.max(min, Math.min(max, val));
+      }
+      out[id] = shape;
+    }
+    return out;
   } catch {
     return {};
   }
@@ -523,16 +544,17 @@ export class CharacterManager3D {
     const cur = this.getBodyShape(housemateId);
     const changes = patch || {};
     const next = clampBodyShape({ ...cur, ...changes }, cur, this.style);
-    // Keep a larger saved Blocky value while another style is active, unless
-    // that particular slider is edited. Rendering still uses the active limits.
+    // Keep untouched saved values allowed by another style. Rendering still
+    // uses the active style's limits, and editing a slider replaces its value.
     const stored = { ...next };
     const previous = this.bodyShapeOverrides[housemateId];
-    if (previous && this.style !== 'blocky') {
-      const retained = clampBodyShape({ ...cur, ...previous }, cur, 'blocky');
-      for (const key of ['chest_size', 'hips_size']) {
-        if (!Object.prototype.hasOwnProperty.call(changes, key) && retained[key] > next[key]) {
-          stored[key] = retained[key];
-        }
+    if (previous) {
+      for (const { key } of BODY_SHAPE_DEFS) {
+        const val = previous[key];
+        if (Object.prototype.hasOwnProperty.call(changes, key) || typeof val !== 'number' || !Number.isFinite(val)) continue;
+        const ranges = Object.values(BODY_SHAPE_LIMITS).map((limits) => limits[key]);
+        const retained = Math.max(Math.min(...ranges.map((r) => r.min)), Math.min(Math.max(...ranges.map((r) => r.max)), val));
+        if (retained !== next[key]) stored[key] = retained;
       }
     }
     this.bodyShapeOverrides[housemateId] = stored;
@@ -569,7 +591,12 @@ export class CharacterManager3D {
         }
         const armIdx = obj.morphTargetDictionary['arm_clear_' + key];
         if (armIdx !== undefined) {
-          obj.morphTargetInfluences[armIdx] = Math.max(0, shape[key] ?? 0.0);
+          let clearance = Math.max(0, shape[key] ?? 0.0);
+          // Keep Blocky hands close to the body at the largest hip sizes.
+          if (this.style === 'blocky' && key === 'hips_size' && clearance > 1.75) {
+            clearance = 1.75 + (clearance - 1.75) * 0.15;
+          }
+          obj.morphTargetInfluences[armIdx] = clearance;
         }
       }
     });

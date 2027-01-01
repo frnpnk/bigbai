@@ -87,7 +87,8 @@ Click **Chars: Blocky** in the top bar (just left of **Shader: ON**) to switch a
 
 - Both **PS1** (~1,720–2,050 tris with protected chest and hip/buttock topology) and **Realistic** housemate models include 4 synchronized glTF morph targets across body and clothing meshes: `chest_size`, `hips_size`, `waist`, and `build`, plus `height` scaling.
 - Open the **Housemate Inspector** and expand **Body Shape** to adjust sliders live per housemate (with **Reset** and automatic `localStorage` persistence across style switches and reloads).
-- Chest, Hips, Waist and Build start at a minimum of -100%. In Blocky, Chest and Hips go up to +175%; in PS1 and Realistic they go up to +125%. Waist and Build go up to +125% in every style, and Height ranges from 85% to 115%.
+- Chest, Hips, Waist and Build start at a minimum of -100%. In Blocky, Chest and Hips go up to +250%; in PS1 and Realistic they go up to +125%. Waist and Build go up to +125% in every style, and Height ranges from 85% to 115%.
+- Edit **`BODY_SHAPE_LIMITS`** in `src/data/bodyShapeConfig.js` (`game-3d/src/data/bodyShapeConfig.js` from the repository root) to change the minimum and maximum of each slider for Blocky, PS1 and Realistic. The UI, clamping and loading of saved values all use this config.
 - Blocky women's hips use two bevelled clothing blocks, one above each thigh, weighted mainly to that thigh with a small amount of pelvis influence.
 - Default per-housemate shapes can be configured via the `bodyShape` object in `src/data/housemates.js`.
 
