@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { prepareOutfitCoverage, updateOutfitCoverage } from './OutfitCoverage.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { getToonGradientMap, makeToonMaterial } from './PixelShaderPipeline.js';
 
@@ -377,6 +378,7 @@ export class CharacterManager3D {
     const model = gltf.scene;
     model.scale.setScalar(CHAR_SCALE);
     applyToonMaterials(model, hm.id, this.style);
+    if (isReal) prepareOutfitCoverage(model);
     root.add(model);
 
     // Subtle ground contact shadow disc
@@ -481,6 +483,7 @@ export class CharacterManager3D {
       newModel.scale.setScalar(CHAR_SCALE);
       newModel.rotation.y = prevRotY;
       applyToonMaterials(newModel, actor.id, newStyle);
+      if (isReal) prepareOutfitCoverage(newModel);
       actor.root.add(newModel);
 
       const { mixer, clips } = this._buildMixerAndClips(newModel, gltf.animations);
@@ -579,6 +582,7 @@ export class CharacterManager3D {
     const outfit = this.getOutfit(housemateId);
     const supported = this.style === 'ps1' || this.style === 'realistic';
     const visible = new Set(OUTFIT_PIECES[supported ? outfit : 'everyday']);
+    updateOutfitCoverage(actor.model, supported ? outfit : "everyday");
     actor.model.traverse((obj) => {
       if (!obj.isMesh) return;
       const baseName = obj.name.replace(/_\d+$/, '');

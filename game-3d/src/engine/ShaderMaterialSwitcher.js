@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { copyCoverageShader } from './OutfitCoverage.js';
 import { attachPs1VertexSnap } from './CharacterManager3D.js';
 
 /**
@@ -126,7 +127,7 @@ export class ShaderMaterialSwitcher {
       }
       let smooth = this.toSmooth.get(original);
       if (!smooth) {
-        smooth = this._createSmooth(original);
+        smooth = copyCoverageShader(original, this._createSmooth(original));
         this.toSmooth.set(original, smooth);
         this.toOriginal.set(smooth, original);
       } else if (current === original) {
