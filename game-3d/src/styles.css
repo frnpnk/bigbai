@@ -1205,3 +1205,45 @@ html, body {
   border-color: #7dd3fc;
   color: #fff;
 }
+
+
+.outfit-block {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255,255,255,0.06);
+}
+.outfit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  color: var(--muted);
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+.outfit-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.outfit-btn {
+  font-family: monospace;
+  font-size: 10px;
+  font-weight: 700;
+  color: #cbd5e1;
+  background: #182035;
+  border: 1px solid #2d3b5c;
+  border-radius: 4px;
+  padding: 4px 7px;
+  cursor: pointer;
+}
+.outfit-btn:hover { border-color: #64748b; color: #fff; }
+.outfit-btn.active {
+  background: #163354;
+  border-color: #38bdf8;
+  color: #fff;
+}
+.outfit-btn:disabled { opacity: 0.4; cursor: not-allowed; }

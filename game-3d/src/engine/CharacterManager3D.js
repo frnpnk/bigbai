@@ -58,6 +58,48 @@ function saveBodyShapes(mapObj) {
 }
 
 
+export const OUTFIT_STORAGE_KEY = 'ai_bb_3d_outfits_v1';
+export const OUTFITS = ['everyday', 'underwear', 'swimwear', 'gym', 'pyjamas'];
+export const OUTFIT_LABELS = {
+  everyday: 'Everyday',
+  underwear: 'Underwear',
+  swimwear: 'Swimwear',
+  gym: 'Gym',
+  pyjamas: 'Pyjamas'
+};
+const OUTFIT_PIECES = {
+  everyday: ['outfit_top', 'outfit_bottom'],
+  underwear: ['body_fill', 'outfit_underwear_top', 'outfit_underwear_bottom'],
+  swimwear: ['body_fill', 'outfit_swimwear'],
+  gym: ['body_fill', 'outfit_gym_top', 'outfit_gym_bottom'],
+  pyjamas: ['body_fill', 'outfit_pyjamas_top', 'outfit_pyjamas_bottom']
+};
+const OUTFIT_MESH_NAMES = new Set(Object.values(OUTFIT_PIECES).flat());
+
+function loadSavedOutfits() {
+  try {
+    const raw = localStorage.getItem(OUTFIT_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return {};
+    const out = {};
+    for (const [id, val] of Object.entries(parsed)) {
+      if (OUTFITS.includes(val)) out[id] = val;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function saveOutfits(mapObj) {
+  try {
+    localStorage.setItem(OUTFIT_STORAGE_KEY, JSON.stringify(mapObj));
+  } catch {}
+}
+
+
+
 // Shared uniform so subtle PS1 vertex snapping can be toggled cleanly at runtime
 export const PS1_SNAP_UNIFORM = { value: 1.0 };
 const PS1_SNAP_GRID = 'vec2(220.0, 124.0)';
@@ -275,6 +317,7 @@ export class CharacterManager3D {
     this.usedFallbacks = 0;
     this._styleSeq = 0;
     this.bodyShapeOverrides = loadSavedBodyShapes();
+    this.outfitChoices = loadSavedOutfits();
   }
 
   _modelUrl(hmId, style = this.style) {
@@ -387,6 +430,7 @@ export class CharacterManager3D {
     this.scene.add(root);
     this.actors.set(hm.id, actor);
     this.applyBodyShape(hm.id);
+    this.applyOutfit(hm.id);
     this.playAnimation(hm.id, 'idle', true);
   }
 
@@ -448,6 +492,7 @@ export class CharacterManager3D {
       actor.currentAction = null;
 
       this.applyBodyShape(actor.id);
+      this.applyOutfit(actor.id);
       this.playAnimation(actor.id, prevClipKey, true);
     }
 
@@ -505,6 +550,48 @@ export class CharacterManager3D {
         const idx = obj.morphTargetDictionary[key];
         if (idx !== undefined) {
           obj.morphTargetInfluences[idx] = shape[key] ?? 0.0;
+        }
+      }
+    });
+  }
+
+  getOutfit(housemateId) {
+    const saved = this.outfitChoices[housemateId];
+    return OUTFITS.includes(saved) ? saved : 'everyday';
+  }
+
+  setOutfit(housemateId, outfit, persist = true) {
+    const next = OUTFITS.includes(outfit) ? outfit : 'everyday';
+    if (next === 'everyday') delete this.outfitChoices[housemateId];
+    else this.outfitChoices[housemateId] = next;
+    if (persist) saveOutfits(this.outfitChoices);
+    this.applyOutfit(housemateId);
+    return next;
+  }
+
+  resetOutfit(housemateId, persist = true) {
+    return this.setOutfit(housemateId, 'everyday', persist);
+  }
+
+  applyOutfit(housemateId) {
+    const actor = this.actors.get(housemateId);
+    if (!actor || !actor.model) return;
+    const outfit = this.getOutfit(housemateId);
+    const supported = this.style === 'ps1' || this.style === 'realistic';
+    const visible = new Set(OUTFIT_PIECES[supported ? outfit : 'everyday']);
+    actor.model.traverse((obj) => {
+      if (!obj.isMesh) return;
+      const baseName = obj.name.replace(/_\d+$/, '');
+      if (!OUTFIT_MESH_NAMES.has(obj.name) && !OUTFIT_MESH_NAMES.has(baseName)) return;
+      const key = OUTFIT_MESH_NAMES.has(obj.name) ? obj.name : baseName;
+      obj.visible = visible.has(key);
+      if (obj.name !== 'outfit_top' && obj.name !== 'outfit_bottom' && obj.name !== 'body_fill') {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (m && m.side !== THREE.DoubleSide) {
+            m.side = THREE.DoubleSide;
+            m.needsUpdate = true;
+          }
         }
       }
     });

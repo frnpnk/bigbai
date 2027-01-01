@@ -334,6 +334,18 @@ export class HouseRenderer {
     return this.charManager ? this.charManager.resetBodyShape(housemateId, persist) : null;
   }
 
+  getOutfit(housemateId) {
+    return this.charManager ? this.charManager.getOutfit(housemateId) : 'everyday';
+  }
+
+  setOutfit(housemateId, outfit, persist = true) {
+    return this.charManager ? this.charManager.setOutfit(housemateId, outfit, persist) : null;
+  }
+
+  resetOutfit(housemateId, persist = true) {
+    return this.charManager ? this.charManager.resetOutfit(housemateId, persist) : null;
+  }
+
   setPs1VertexSnap(enabled) {
     PS1_SNAP_UNIFORM.value = enabled ? 1.0 : 0.0;
   }

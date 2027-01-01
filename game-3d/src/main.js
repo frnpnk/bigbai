@@ -1,6 +1,6 @@
 import { Simulation } from './engine/Simulation.js';
 import { HouseRenderer } from './engine/HouseRenderer.js';
-import { CHARACTER_STYLE_LABELS, BODY_SHAPE_DEFS } from './engine/CharacterManager3D.js';
+import { CHARACTER_STYLE_LABELS, BODY_SHAPE_DEFS, OUTFITS, OUTFIT_LABELS } from './engine/CharacterManager3D.js';
 import { ROOMS } from './data/rooms.js';
 
 const STORAGE_KEY = 'ai_big_brother_settings_v1';
@@ -302,6 +302,16 @@ function renderInspector() {
       <div class="shape-body">
         ${isBlockyStyle ? '<div class="shape-note">Switch Chars to PS1 or Realistic to adjust body shape.</div>' : ''}
         ${shapeSlidersHtml}
+        <div class="outfit-block">
+          <div class="outfit-head">
+            <span>Outfit</span>
+            <button type="button" class="shape-reset-btn" id="btn-reset-outfit" ${isBlockyStyle ? 'disabled' : ''}>Reset</button>
+          </div>
+          ${isBlockyStyle ? '<div class="shape-note">Outfits apply to PS1 and Realistic. Blocky keeps its everyday look.</div>' : ''}
+          <div class="outfit-options" role="group" aria-label="Outfit">
+            ${OUTFITS.map((id) => `<button type="button" class="outfit-btn${(renderer?.getOutfit(h.id) || 'everyday') === id ? ' active' : ''}" data-outfit="${id}" ${isBlockyStyle ? 'disabled' : ''}>${OUTFIT_LABELS[id]}</button>`).join('')}
+          </div>
+        </div>
       </div>
     </details>
 
@@ -346,6 +356,30 @@ function renderInspector() {
       if (valEl && updated) valEl.textContent = formatShapeVal(key, updated[key]);
     });
   });
+  elInspector.querySelectorAll('.outfit-btn').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!renderer || renderer.characterStyle === 'blocky') return;
+      renderer.setOutfit(h.id, btn.dataset.outfit, true);
+      elInspector.querySelectorAll('.outfit-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.outfit === renderer.getOutfit(h.id));
+      });
+    });
+  });
+  const outfitResetBtn = elInspector.querySelector('#btn-reset-outfit');
+  if (outfitResetBtn) {
+    outfitResetBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!renderer) return;
+      renderer.resetOutfit(h.id, true);
+      elInspector.querySelectorAll('.outfit-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.outfit === 'everyday');
+      });
+    });
+  }
+
   const resetBtn = elInspector.querySelector('#btn-reset-body-shape');
   if (resetBtn) {
     resetBtn.addEventListener('click', (e) => {
@@ -628,6 +662,16 @@ window.__bb3d = {
   },
   setBodyShape(housemateId, patch, persist = true) {
     const res = renderer ? renderer.setBodyShape(housemateId, patch, persist) : null;
+    if (housemateId === selectedHousemateId) renderInspector();
+    return res;
+  },
+  setOutfit(housemateId, outfit, persist = true) {
+    const res = renderer ? renderer.setOutfit(housemateId, outfit, persist) : null;
+    if (housemateId === selectedHousemateId) renderInspector();
+    return res;
+  },
+  resetOutfit(housemateId, persist = true) {
+    const res = renderer ? renderer.resetOutfit(housemateId, persist) : null;
     if (housemateId === selectedHousemateId) renderInspector();
     return res;
   },
