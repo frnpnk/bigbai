@@ -21,12 +21,14 @@ export const DEFAULT_BODY_SHAPE = Object.freeze({
   build: 0.0,
   height: 1.0
 });
+// Morph influences are shared by every character style. Values above 1
+// extrapolate the existing morph deltas linearly, preserving saved body shapes.
 export const BODY_SHAPE_DEFS = [
-  { key: 'chest_size', label: 'Chest',  min: -0.70, max: 0.85, step: 0.05, defaultValue: 0.0 },
-  { key: 'hips_size',  label: 'Hips',   min: -0.70, max: 0.85, step: 0.05, defaultValue: 0.0 },
-  { key: 'waist',      label: 'Waist',  min: -0.65, max: 0.80, step: 0.05, defaultValue: 0.0 },
-  { key: 'build',      label: 'Build',  min: -0.65, max: 0.85, step: 0.05, defaultValue: 0.0 },
-  { key: 'height',     label: 'Height', min:  0.92, max: 1.08, step: 0.01, defaultValue: 1.0 }
+  { key: 'chest_size', label: 'Chest',  min: -1.00, max: 1.25, step: 0.05, defaultValue: 0.0 },
+  { key: 'hips_size',  label: 'Hips',   min: -1.00, max: 1.25, step: 0.05, defaultValue: 0.0 },
+  { key: 'waist',      label: 'Waist',  min: -1.00, max: 1.25, step: 0.05, defaultValue: 0.0 },
+  { key: 'build',      label: 'Build',  min: -1.00, max: 1.25, step: 0.05, defaultValue: 0.0 },
+  { key: 'height',     label: 'Height', min:  0.85, max: 1.15, step: 0.01, defaultValue: 1.0 }
 ];
 const BODY_SHAPE_DEF_MAP = Object.fromEntries(BODY_SHAPE_DEFS.map((d) => [d.key, d]));
 

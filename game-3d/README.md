@@ -87,6 +87,7 @@ Click **Chars: PS1** in the top bar (just left of **Shader: ON**) to switch all 
 
 - Both **PS1** (~1,720–2,050 tris with protected chest and hip/buttock topology) and **Realistic** housemate models include 4 synchronized glTF morph targets across body and clothing meshes: `chest_size`, `hips_size`, `waist`, and `build`, plus `height` scaling.
 - Open the **Housemate Inspector** and expand **Body Shape** to adjust sliders live per housemate (with **Reset** and automatic `localStorage` persistence across style switches and reloads).
+- In Blocky, PS1 and Realistic, Chest, Hips, Waist and Build range from -100% to +125%, and Height ranges from 85% to 115%.
 - Default per-housemate shapes can be configured via the `bodyShape` object in `src/data/housemates.js`.
 
 ## Camera Controls
