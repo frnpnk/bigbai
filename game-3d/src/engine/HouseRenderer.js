@@ -3,11 +3,21 @@ import gsap from 'gsap';
 import { ROOMS, ROOM_LIST, tileToWorld, buildWaypoints } from '../data/rooms.js';
 import { PixelShaderPipeline, PIXEL_PRESETS } from './PixelShaderPipeline.js';
 import { buildHouse3D, tileTo3D, world2DTo3D } from './HouseBuilder3D.js';
-import { CharacterManager3D } from './CharacterManager3D.js';
+import { CharacterManager3D, CHARACTER_STYLES, DEFAULT_CHARACTER_STYLE, PS1_SNAP_UNIFORM } from './CharacterManager3D.js';
 import { ShaderMaterialSwitcher } from './ShaderMaterialSwitcher.js';
 
 const ISO_OFFSET = new THREE.Vector3(24, 23, 24);
 const SHADER_STORAGE_KEY = 'ai_big_brother_3d_shader_v1';
+const CHAR_STYLE_STORAGE_KEY = 'ai_big_brother_3d_char_style_v1';
+
+function loadCharStylePreference() {
+  try {
+    const saved = localStorage.getItem(CHAR_STYLE_STORAGE_KEY);
+    return CHARACTER_STYLES.includes(saved) ? saved : DEFAULT_CHARACTER_STYLE;
+  } catch {
+    return DEFAULT_CHARACTER_STYLE;
+  }
+}
 
 function loadShaderPreference() {
   try {
@@ -172,7 +182,8 @@ export class HouseRenderer {
     this.scene.add(this.houseRoot);
 
     // 7. Load 3D Blender Housemates (GLB + 11 animation clips each)
-    this.charManager = new CharacterManager3D(this.scene);
+    this.characterStyle = loadCharStylePreference();
+    this.charManager = new CharacterManager3D(this.scene, this.characterStyle);
     await this.setupHousemates(housemates);
 
     // 8. Room floating labels (clickable in Overview mode)
@@ -283,6 +294,33 @@ export class HouseRenderer {
       } catch {}
     }
     return this.shaderEnabled;
+  }
+
+  async setCharacterStyle(style, persist = true) {
+    if (!this.charManager || !CHARACTER_STYLES.includes(style)) return this.characterStyle;
+    const applied = await this.charManager.setStyle(style, (oldModel) => {
+      this.materialSwitcher.forgetSubtree(oldModel);
+    });
+    this.characterStyle = applied;
+    if (!this.shaderEnabled) {
+      this.materialSwitcher.apply(this.scene, false);
+    }
+    if (persist) {
+      try {
+        localStorage.setItem(CHAR_STYLE_STORAGE_KEY, applied);
+      } catch {}
+    }
+    return applied;
+  }
+
+  async cycleCharacterStyle() {
+    const idx = CHARACTER_STYLES.indexOf(this.characterStyle);
+    const next = CHARACTER_STYLES[(idx + 1) % CHARACTER_STYLES.length];
+    return this.setCharacterStyle(next, true);
+  }
+
+  setPs1VertexSnap(enabled) {
+    PS1_SNAP_UNIFORM.value = enabled ? 1.0 : 0.0;
   }
 
   _updateDirectCanvasFilter() {

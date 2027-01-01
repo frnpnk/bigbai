@@ -4,6 +4,39 @@ import { getToonGradientMap, makeToonMaterial } from './PixelShaderPipeline.js';
 
 const CHAR_SCALE = 1.18;
 
+export const CHARACTER_STYLES = ['blocky', 'ps1', 'realistic'];
+export const CHARACTER_STYLE_LABELS = {
+  blocky: 'Blocky',
+  ps1: 'PS1',
+  realistic: 'Realistic'
+};
+export const DEFAULT_CHARACTER_STYLE = 'ps1';
+
+// Shared uniform so subtle PS1 vertex snapping can be toggled cleanly at runtime
+export const PS1_SNAP_UNIFORM = { value: 1.0 };
+const PS1_SNAP_GRID = 'vec2(220.0, 124.0)';
+
+/**
+ * Attach subtle PlayStation-1-style clip-space vertex snapping to a material.
+ */
+export function attachPs1VertexSnap(material) {
+  material.customProgramCacheKey = () => 'ps1_vertex_snap_v1';
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uPs1SnapEnabled = PS1_SNAP_UNIFORM;
+    shader.vertexShader = 'uniform float uPs1SnapEnabled;\n' + shader.vertexShader;
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <project_vertex>',
+      `#include <project_vertex>
+      if (uPs1SnapEnabled > 0.5 && gl_Position.w > 0.0001) {
+        vec2 ps1Grid = ${PS1_SNAP_GRID};
+        vec2 snapped = floor((gl_Position.xy / gl_Position.w) * ps1Grid + 0.5) / ps1Grid;
+        gl_Position.xy = snapped * gl_Position.w;
+      }`
+    );
+  };
+  return material;
+}
+
 const SKIN_HEX = {
   warm: '#e2a57a',
   light: '#f3cfb8',
@@ -22,7 +55,6 @@ export function buildPortraitDataUrl(hm) {
   const ctx = c.getContext('2d');
   ctx.imageSmoothingEnabled = false;
 
-  // Background
   ctx.fillStyle = '#181c2b';
   ctx.fillRect(0, 0, 48, 48);
   ctx.fillStyle = hm.accentColor || '#7aa2f7';
@@ -34,32 +66,25 @@ export function buildPortraitDataUrl(hm) {
   const hair = hm.appearance?.hairColor || '#2a1d17';
   const outfit = hm.appearance?.outfitColor || hm.accentColor || '#e06c75';
 
-  // Shoulders
   ctx.fillStyle = outfit;
   ctx.fillRect(10, 34, 28, 14);
-  // Neck
   ctx.fillStyle = skin;
   ctx.fillRect(20, 29, 8, 7);
-  // Head
   ctx.fillStyle = skin;
   ctx.fillRect(14, 12, 20, 19);
-  // Hair cap
   ctx.fillStyle = hair;
   ctx.fillRect(12, 8, 24, 9);
   ctx.fillRect(12, 12, 4, 10);
   ctx.fillRect(32, 12, 4, 10);
-  // Eyes
   ctx.fillStyle = '#111827';
   ctx.fillRect(18, 20, 3, 4);
   ctx.fillRect(27, 20, 3, 4);
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(18, 20, 1, 1);
   ctx.fillRect(27, 20, 1, 1);
-  // Mouth
   ctx.fillStyle = '#7f3b3b';
   ctx.fillRect(21, 26, 6, 2);
 
-  // Accent frame
   ctx.strokeStyle = hm.accentColor || '#7aa2f7';
   ctx.lineWidth = 2;
   ctx.strokeRect(1, 1, 46, 46);
@@ -96,16 +121,31 @@ function buildProceduralCharacter(hm) {
   return { scene: group, animations: [] };
 }
 
+function configurePs1Texture(tex) {
+  if (!tex) return tex;
+  tex.minFilter = THREE.NearestFilter;
+  tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 /**
  * Convert loaded GLB materials to 3-band MeshToonMaterial while preserving
- * textures (eyes, eyebrows, alpha-card hair), alpha clipping, and exact colors.
+ * textures, alpha clipping, exact colors, and PS1 nearest-neighbor filtering.
  */
-function convertSingleMaterial(srcMat, gradientMap) {
+function convertSingleMaterial(srcMat, gradientMap, style) {
   if (!srcMat) return srcMat;
   const name = (srcMat.name || '').toLowerCase();
   const hasMap = Boolean(srcMat.map);
   const baseColor = srcMat.color ? srcMat.color.clone() : new THREE.Color(0xffffff);
-  const isAlphaClip = Boolean(
+  const isPs1 = style === 'ps1';
+
+  if (isPs1 && srcMat.map) {
+    configurePs1Texture(srcMat.map);
+  }
+
+  const isAlphaClip = !isPs1 && Boolean(
     srcMat.alphaTest > 0 ||
     srcMat.transparent ||
     name.includes('hair') ||
@@ -121,7 +161,7 @@ function convertSingleMaterial(srcMat, gradientMap) {
     });
   }
 
-  return new THREE.MeshToonMaterial({
+  const mat = new THREE.MeshToonMaterial({
     name: srcMat.name,
     color: baseColor,
     map: srcMat.map || null,
@@ -130,9 +170,15 @@ function convertSingleMaterial(srcMat, gradientMap) {
     transparent: false,
     side: isAlphaClip ? THREE.DoubleSide : (srcMat.side ?? THREE.FrontSide)
   });
+
+  if (isPs1) {
+    mat.userData.isPs1Material = true;
+    attachPs1VertexSnap(mat);
+  }
+  return mat;
 }
 
-function applyToonMaterials(root, housemateId) {
+function applyToonMaterials(root, housemateId, style) {
   const gradientMap = getToonGradientMap();
   root.traverse((obj) => {
     if (!obj.isMesh) return;
@@ -145,32 +191,85 @@ function applyToonMaterials(root, housemateId) {
 
     if (!obj.material) return;
     if (Array.isArray(obj.material)) {
-      obj.material = obj.material.map((m) => convertSingleMaterial(m, gradientMap));
+      obj.material = obj.material.map((m) => convertSingleMaterial(m, gradientMap, style));
     } else {
-      obj.material = convertSingleMaterial(obj.material, gradientMap);
+      obj.material = convertSingleMaterial(obj.material, gradientMap, style);
+    }
+  });
+}
+
+function disposeModelSubtree(root) {
+  if (!root) return;
+  const disposedMats = new Set();
+  const disposedTex = new Set();
+  root.traverse((obj) => {
+    if (obj.geometry) obj.geometry.dispose();
+    const mats = Array.isArray(obj.material) ? obj.material : (obj.material ? [obj.material] : []);
+    for (const m of mats) {
+      if (!m || disposedMats.has(m)) continue;
+      disposedMats.add(m);
+      if (m.map && !disposedTex.has(m.map)) {
+        disposedTex.add(m.map);
+        m.map.dispose();
+      }
+      m.dispose();
     }
   });
 }
 
 export class CharacterManager3D {
-  constructor(scene) {
+  constructor(scene, initialStyle = DEFAULT_CHARACTER_STYLE) {
     this.scene = scene;
     this.loader = new GLTFLoader();
     this.actors = new Map();
     this.portraits = new Map();
+    this.housematesData = new Map();
+    this.style = CHARACTER_STYLES.includes(initialStyle) ? initialStyle : DEFAULT_CHARACTER_STYLE;
     this.usedRealModels = 0;
     this.usedFallbacks = 0;
+    this._styleSeq = 0;
+  }
+
+  _modelUrl(hmId, style = this.style) {
+    return `./models/${style}/${hmId}.glb`;
+  }
+
+  async _fetchGltf(hm, style) {
+    try {
+      const gltf = await this.loader.loadAsync(this._modelUrl(hm.id, style));
+      return { gltf, isReal: true };
+    } catch (err) {
+      console.warn(`[CharacterManager3D] Failed to load ${this._modelUrl(hm.id, style)}, using procedural fallback:`, err);
+      return { gltf: buildProceduralCharacter(hm), isReal: false };
+    }
+  }
+
+  _buildMixerAndClips(model, animations) {
+    const mixer = new THREE.AnimationMixer(model);
+    const clips = new Map();
+    for (const clip of animations || []) {
+      const key = clip.name.toLowerCase().trim();
+      const action = mixer.clipAction(clip);
+      action.setLoop(THREE.LoopRepeat, Infinity);
+      clips.set(key, action);
+    }
+    return { mixer, clips };
   }
 
   async loadAll(housemates) {
-    // Clear existing actors
     for (const actor of this.actors.values()) {
+      actor.mixer.stopAllAction();
+      disposeModelSubtree(actor.model);
       this.scene.remove(actor.root);
     }
     this.actors.clear();
+    this.housematesData.clear();
     this.usedRealModels = 0;
     this.usedFallbacks = 0;
 
+    for (const hm of housemates) {
+      this.housematesData.set(hm.id, hm);
+    }
     await Promise.all(housemates.map((hm) => this._loadOne(hm)));
   }
 
@@ -181,21 +280,13 @@ export class CharacterManager3D {
     root.name = `Housemate_${hm.id}`;
     root.userData.housemateId = hm.id;
 
-    let gltf = null;
-    let isReal = false;
-    try {
-      gltf = await this.loader.loadAsync(`./models/${hm.id}.glb`);
-      isReal = true;
-      this.usedRealModels++;
-    } catch (err) {
-      console.warn(`[CharacterManager3D] Failed to load ./models/${hm.id}.glb, using procedural fallback:`, err);
-      gltf = buildProceduralCharacter(hm);
-      this.usedFallbacks++;
-    }
+    const { gltf, isReal } = await this._fetchGltf(hm, this.style);
+    if (isReal) this.usedRealModels++;
+    else this.usedFallbacks++;
 
     const model = gltf.scene;
     model.scale.setScalar(CHAR_SCALE);
-    applyToonMaterials(model, hm.id);
+    applyToonMaterials(model, hm.id, this.style);
     root.add(model);
 
     // Subtle ground contact shadow disc
@@ -223,15 +314,7 @@ export class CharacterManager3D {
     selectRing.visible = false;
     root.add(selectRing);
 
-    // Animation mixer & action clips
-    const mixer = new THREE.AnimationMixer(model);
-    const clips = new Map();
-    for (const clip of gltf.animations || []) {
-      const key = clip.name.toLowerCase().trim();
-      const action = mixer.clipAction(clip);
-      action.setLoop(THREE.LoopRepeat, Infinity);
-      clips.set(key, action);
-    }
+    const { mixer, clips } = this._buildMixerAndClips(model, gltf.animations);
 
     const actor = {
       id: hm.id,
@@ -257,6 +340,69 @@ export class CharacterManager3D {
     this.scene.add(root);
     this.actors.set(hm.id, actor);
     this.playAnimation(hm.id, 'idle', true);
+  }
+
+  /**
+   * Hot-swap all housemate models to another style ('blocky' | 'ps1' | 'realistic')
+   * without resetting positions, active animations, selection, or simulation state.
+   */
+  async setStyle(newStyle, onBeforeDispose = null) {
+    if (!CHARACTER_STYLES.includes(newStyle)) return this.style;
+    const seq = ++this._styleSeq;
+    const entries = Array.from(this.actors.values());
+
+    // Fetch all new GLBs first so the swap happens atomically with no blank frames
+    const loaded = await Promise.all(
+      entries.map(async (actor) => {
+        const hm = this.housematesData.get(actor.id) || { id: actor.id, name: actor.name, accentColor: actor.accentColor };
+        const res = await this._fetchGltf(hm, newStyle);
+        return { actor, ...res };
+      })
+    );
+
+    // If another style switch started while we were loading, discard this stale batch
+    if (seq !== this._styleSeq) {
+      for (const item of loaded) disposeModelSubtree(item.gltf.scene);
+      return this.style;
+    }
+
+    this.style = newStyle;
+    this.usedRealModels = 0;
+    this.usedFallbacks = 0;
+
+    for (const { actor, gltf, isReal } of loaded) {
+      if (isReal) this.usedRealModels++;
+      else this.usedFallbacks++;
+
+      const prevClipKey = actor.currentClipKey || actor.pose || 'idle';
+      const prevRotY = actor.model ? actor.model.rotation.y : actor.facingAngle;
+      const oldModel = actor.model;
+
+      actor.mixer.stopAllAction();
+      if (oldModel) {
+        if (onBeforeDispose) onBeforeDispose(oldModel);
+        actor.root.remove(oldModel);
+        disposeModelSubtree(oldModel);
+      }
+
+      const newModel = gltf.scene;
+      newModel.scale.setScalar(CHAR_SCALE);
+      newModel.rotation.y = prevRotY;
+      applyToonMaterials(newModel, actor.id, newStyle);
+      actor.root.add(newModel);
+
+      const { mixer, clips } = this._buildMixerAndClips(newModel, gltf.animations);
+      actor.model = newModel;
+      actor.mixer = mixer;
+      actor.clips = clips;
+      actor.isRealModel = isReal;
+      actor.currentClipKey = null;
+      actor.currentAction = null;
+
+      this.playAnimation(actor.id, prevClipKey, true);
+    }
+
+    return this.style;
   }
 
   playAnimation(housemateId, animKey, immediate = false) {
@@ -322,7 +468,6 @@ export class CharacterManager3D {
     for (const actor of this.actors.values()) {
       if (!actor.evicted) {
         actor.mixer.update(step);
-        // Smoothly interpolate facing angle
         const diff = Math.atan2(
           Math.sin(actor.facingAngle - actor.model.rotation.y),
           Math.cos(actor.facingAngle - actor.model.rotation.y)

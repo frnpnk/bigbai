@@ -49,6 +49,33 @@ def prepare_nla_actions(armature):
     return exported
 
 
+
+def convert_legacy_toon_materials():
+    """Convert PixelToonShader GROUP or EMISSION materials (used in blocky blends) to Principled BSDF for glTF."""
+    for mat in bpy.data.materials:
+        if not mat.use_nodes or not mat.node_tree:
+            continue
+        nt = mat.node_tree
+        if any(n.type == "BSDF_PRINCIPLED" for n in nt.nodes):
+            continue
+        color = None
+        for n in nt.nodes:
+            if n.type == "GROUP" and "Base Color" in n.inputs:
+                color = tuple(n.inputs["Base Color"].default_value)
+                break
+            if n.type == "EMISSION" and "Color" in n.inputs:
+                color = tuple(n.inputs["Color"].default_value)
+                break
+        if color is None:
+            continue
+        nt.nodes.clear()
+        out = nt.nodes.new("ShaderNodeOutputMaterial")
+        bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+        bsdf.inputs["Base Color"].default_value = color
+        bsdf.inputs["Roughness"].default_value = 0.85
+        bsdf.inputs["Metallic"].default_value = 0.0
+        nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+
 def export_one(blend_path, out_path):
     bpy.ops.wm.open_mainfile(filepath=blend_path)
     scene = bpy.context.scene
@@ -59,6 +86,7 @@ def export_one(blend_path, out_path):
         if obj.name in EXCLUDED_NAMES or obj.type in {"CAMERA", "LIGHT"}:
             bpy.data.objects.remove(obj, do_unlink=True)
 
+    convert_legacy_toon_materials()
     armatures = [o for o in bpy.data.objects if o.type == "ARMATURE"]
     if not armatures:
         raise RuntimeError(f"No armature found in {blend_path}")

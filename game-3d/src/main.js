@@ -1,5 +1,6 @@
 import { Simulation } from './engine/Simulation.js';
 import { HouseRenderer } from './engine/HouseRenderer.js';
+import { CHARACTER_STYLE_LABELS } from './engine/CharacterManager3D.js';
 import { ROOMS } from './data/rooms.js';
 
 const STORAGE_KEY = 'ai_big_brother_settings_v1';
@@ -64,6 +65,7 @@ const btnEviction = document.getElementById('btn-eviction');
 const btnNightVision = document.getElementById('btn-nightvision');
 const btnCrt = document.getElementById('btn-crt');
 const btnPixelRes = document.getElementById('btn-pixel-res');
+const btnCharStyle = document.getElementById('btn-char-style');
 const btnShader = document.getElementById('btn-shader');
 const btnSettings = document.getElementById('btn-settings');
 const btnBroadcast = document.getElementById('btn-broadcast');
@@ -497,6 +499,27 @@ function updateShaderUI() {
     : 'Turn the pixel-art shader on to change pixel resolution';
 }
 
+function updateCharStyleUI() {
+  if (!renderer) return;
+  const label = CHARACTER_STYLE_LABELS[renderer.characterStyle] || renderer.characterStyle;
+  btnCharStyle.textContent = `Chars: ${label}`;
+}
+
+let charStyleBusy = false;
+btnCharStyle.addEventListener('click', async () => {
+  if (!rendererReady || !renderer || charStyleBusy) return;
+  charStyleBusy = true;
+  btnCharStyle.disabled = true;
+  try {
+    const style = await renderer.cycleCharacterStyle();
+    updateCharStyleUI();
+    showToast(`Character style: ${CHARACTER_STYLE_LABELS[style] || style}`);
+  } finally {
+    charStyleBusy = false;
+    btnCharStyle.disabled = false;
+  }
+});
+
 btnShader.addEventListener('click', () => {
   if (!rendererReady || !renderer) return;
   renderer.setShaderEnabled(!renderer.shaderEnabled);
@@ -516,7 +539,13 @@ window.__bb3d = {
   sim,
   get renderer() { return renderer; },
   setCameraMode,
-  setNightVisionUI
+  setNightVisionUI,
+  async setCharacterStyle(style) {
+    if (!renderer) return null;
+    const applied = await renderer.setCharacterStyle(style);
+    updateCharStyleUI();
+    return applied;
+  }
 };
 
 // Boot application
@@ -528,7 +557,9 @@ async function boot() {
   );
   await renderer.init(sim.housemates);
   rendererReady = true;
+  btnCharStyle.disabled = false;
   btnShader.disabled = false;
+  updateCharStyleUI();
   updateShaderUI();
   renderer.setSelected(selectedHousemateId);
   updateHeader();
