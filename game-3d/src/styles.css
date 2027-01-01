@@ -1044,3 +1044,31 @@ html, body {
   color: #94a3b8;
   font-size: 10px;
 }
+
+/* ================= Full-resolution rendering without pixel shader ================= */
+.three-pixel-canvas.three-smooth-canvas {
+  image-rendering: auto;
+}
+
+.three-pixel-canvas.direct-night-vision {
+  filter: url('#direct-night-vision-filter');
+}
+
+.btn:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+/* Make room for the shader toggle on narrower desktop windows. */
+@media (max-width: 1390px) {
+  .topbar {
+    height: auto;
+    min-height: 50px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+    flex-wrap: wrap;
+  }
+  .controls {
+    flex-wrap: wrap;
+  }
+}

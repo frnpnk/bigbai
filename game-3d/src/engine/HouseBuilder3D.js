@@ -471,6 +471,7 @@ export function buildHouse3D(housemates) {
     const waterMesh = new THREE.Mesh(waterGeo, waterMat);
     waterMesh.position.set(pool.x, 0.18, pool.z);
     g.add(waterMesh);
+    waterMat.userData.poolWater = true;
     dynamicHandles.poolWater = waterMat;
 
     // 2 Poolside Sun Loungers at lounger_1 (25.5, 20.5) and lounger_2 (25.5, 23.8)

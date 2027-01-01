@@ -29,10 +29,20 @@
         <span class="divider"></span>
         <button id="btn-nightvision" class="btn" title="Toggle Night-Vision camera">NV Cam</button>
         <button id="btn-crt" class="btn active" title="Toggle subtle CRT scanlines">CRT</button>
+        <button id="btn-shader" type="button" class="btn active" aria-pressed="true" title="Toggle pixel-art shader / full-resolution smooth 3D" disabled>Shader: ON</button>
         <button id="btn-pixel-res" class="btn" title="Cycle 3D pixel-art render resolution (320×180 / 400×225 / 480×270)">PX: 400×225</button>
         <button id="btn-settings" class="btn" title="Configure OpenRouter AI or Demo Mode">⚙ AI</button>
       </div>
     </header>
+    <svg aria-hidden="true" width="0" height="0" style="position:absolute;pointer-events:none">
+      <filter id="direct-night-vision-filter" color-interpolation-filters="sRGB">
+        <feColorMatrix type="matrix" values="
+          0.15  0.48  0.06  0  0.01
+          0.30  0.98  0.12  0  0.06
+          0.10  0.33  0.04  0  0.02
+          0     0     0     1  0" />
+      </filter>
+    </svg>
 
     <!-- Main Studio Workspace -->
     <main class="workspace">

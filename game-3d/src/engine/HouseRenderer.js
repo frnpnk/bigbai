@@ -4,8 +4,18 @@ import { ROOMS, ROOM_LIST, tileToWorld, buildWaypoints } from '../data/rooms.js'
 import { PixelShaderPipeline, PIXEL_PRESETS } from './PixelShaderPipeline.js';
 import { buildHouse3D, tileTo3D, world2DTo3D } from './HouseBuilder3D.js';
 import { CharacterManager3D } from './CharacterManager3D.js';
+import { ShaderMaterialSwitcher } from './ShaderMaterialSwitcher.js';
 
 const ISO_OFFSET = new THREE.Vector3(24, 23, 24);
+const SHADER_STORAGE_KEY = 'ai_big_brother_3d_shader_v1';
+
+function loadShaderPreference() {
+  try {
+    return localStorage.getItem(SHADER_STORAGE_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
 
 const EMOTE_EMOJI = {
   chat: '💬',
@@ -66,6 +76,10 @@ export class HouseRenderer {
     this.selectedId = null;
 
     this.pixelPresetIndex = 1; // 400x225 default
+    this.shaderEnabled = true;
+    this.pixelRenderer = null;
+    this.smoothRenderer = null;
+    this.materialSwitcher = new ShaderMaterialSwitcher();
     this.cameraPresets = buildCameraPresets();
 
     // Smooth camera state animated by GSAP
@@ -113,6 +127,7 @@ export class HouseRenderer {
     this.renderer.shadowMap.enabled = false; // Crisp 3-band toon lighting + contact shadows
     this.renderer.domElement.className = 'three-pixel-canvas';
     this.mountEl.appendChild(this.renderer.domElement);
+    this.pixelRenderer = this.renderer;
 
     // 2. HTML overlay layer for projected captions, emotes, and clickable room labels
     this.overlayLayer = document.createElement('div');
@@ -166,12 +181,27 @@ export class HouseRenderer {
     // 9. Resize & Click Raycast listeners
     this._onResize = () => this._handleResize();
     window.addEventListener('resize', this._onResize);
+    // The stage can change size after startup without a window resize event.
+    if (window.ResizeObserver) {
+      this._resizeObserver = new ResizeObserver(() => {
+        if (this.shaderEnabled) return;
+        const c = this.renderer.domElement;
+        const ratio = window.devicePixelRatio || 1;
+        const w = Math.max(320, this.mountEl.clientWidth || 960);
+        const h = Math.max(180, this.mountEl.clientHeight || 540);
+        if (c.width !== Math.floor(w * ratio) || c.height !== Math.floor(h * ratio)) {
+          this._handleResize();
+        }
+      });
+      this._resizeObserver.observe(this.mountEl);
+    }
     this._handleResize();
 
     this._onPointerDown = (e) => this._handleCanvasClick(e);
     this.renderer.domElement.addEventListener('pointerdown', this._onPointerDown);
 
     this.updateLighting();
+    if (!loadShaderPreference()) this.setShaderEnabled(false, false);
     this._updateCameraImmediate();
 
     // 10. Start render loop
@@ -205,9 +235,73 @@ export class HouseRenderer {
     }
   }
 
+  setShaderEnabled(enabled, persist = true) {
+    enabled = Boolean(enabled);
+    if (!this.pixelRenderer || !this.scene) return this.shaderEnabled;
+
+    if (!enabled && !this.smoothRenderer) {
+      try {
+        // Antialiasing can only be chosen when a WebGL context is created.
+        // Keep a separate, reusable context so the original pixel mode stays unchanged.
+        const smooth = new THREE.WebGLRenderer({
+          antialias: true,
+          powerPreference: 'high-performance',
+          preserveDrawingBuffer: true
+        });
+        smooth.outputColorSpace = THREE.SRGBColorSpace;
+        smooth.toneMapping = THREE.NoToneMapping;
+        smooth.shadowMap.enabled = false;
+        smooth.domElement.className = 'three-pixel-canvas three-smooth-canvas';
+        smooth.domElement.style.display = 'none';
+        this.mountEl.insertBefore(smooth.domElement, this.overlayLayer);
+        if (this._onPointerDown) smooth.domElement.addEventListener('pointerdown', this._onPointerDown);
+        this.smoothRenderer = smooth;
+      } catch (err) {
+        console.warn('Antialiased renderer unavailable; using the existing canvas.', err);
+      }
+    }
+
+    this.shaderEnabled = enabled;
+    this.materialSwitcher.apply(this.scene, enabled);
+    this.renderer = !enabled && this.smoothRenderer ? this.smoothRenderer : this.pixelRenderer;
+
+    if (this.smoothRenderer) {
+      this.pixelRenderer.domElement.style.display = this.renderer === this.pixelRenderer ? 'block' : 'none';
+      this.smoothRenderer.domElement.style.display = this.renderer === this.smoothRenderer ? 'block' : 'none';
+    }
+    if (!this.smoothRenderer) {
+      this.pixelRenderer.domElement.classList.toggle('three-smooth-canvas', !enabled);
+    }
+
+    this._updateDirectCanvasFilter();
+    this._handleResize();
+    this._updateCameraImmediate();
+
+    if (persist) {
+      try {
+        localStorage.setItem(SHADER_STORAGE_KEY, enabled ? 'on' : 'off');
+      } catch {}
+    }
+    return this.shaderEnabled;
+  }
+
+  _updateDirectCanvasFilter() {
+    for (const r of [this.pixelRenderer, this.smoothRenderer]) {
+      if (!r) continue;
+      r.domElement.classList.toggle('direct-night-vision', !this.shaderEnabled && this.nightVision);
+    }
+  }
+
   _handleResize() {
     const w = Math.max(320, this.mountEl.clientWidth || 960);
     const h = Math.max(180, this.mountEl.clientHeight || 540);
+    if (!this.shaderEnabled) {
+      this.renderer.setPixelRatio(window.devicePixelRatio || 1);
+      this.renderer.setSize(w, h, false);
+      this._applyCameraFrustum();
+      return;
+    }
+    this.renderer.setPixelRatio(1);
     this.renderer.setSize(w, h, false);
 
     // Keep low-res render target aspect ratio matched to canvas height
@@ -246,7 +340,7 @@ export class HouseRenderer {
 
     // Snap target in camera screen plane to exact integer low-res pixel increments
     const unitsPerPixel = (this.camState.viewSize * 2) / this.pipeline.renderHeight;
-    if (unitsPerPixel > 0) {
+    if (this.shaderEnabled && unitsPerPixel > 0) {
       this._camRight.setFromMatrixColumn(this.camera.matrixWorld, 0).normalize();
       this._camUp.setFromMatrixColumn(this.camera.matrixWorld, 1).normalize();
 
@@ -332,6 +426,8 @@ export class HouseRenderer {
     if (this.selectedId) {
       this.charManager.setSelected(this.selectedId);
     }
+    // Resetting the season loads new housemates; keep the current shading mode.
+    if (!this.shaderEnabled) this.materialSwitcher.apply(this.scene, false);
   }
 
   _poseYOffset(pose, spotId) {
@@ -374,6 +470,7 @@ export class HouseRenderer {
   }
 
   cyclePixelPreset() {
+    if (!this.shaderEnabled) return this.getPixelPreset();
     this.pixelPresetIndex = (this.pixelPresetIndex + 1) % PIXEL_PRESETS.length;
     this._handleResize();
     return PIXEL_PRESETS[this.pixelPresetIndex];
@@ -408,6 +505,7 @@ export class HouseRenderer {
   setNightVision(enabled) {
     this.nightVision = Boolean(enabled);
     if (this.pipeline) this.pipeline.setNightVision(this.nightVision);
+    this._updateDirectCanvasFilter();
     this.updateLighting();
   }
 
@@ -736,8 +834,13 @@ export class HouseRenderer {
     // Pixel-grid snapped camera update
     this._updateCameraImmediate();
 
-    // Render low-res pixel-art pipeline
-    this.pipeline.render(this.scene, this.camera, elapsed);
+    if (this.shaderEnabled) {
+      // Render low-res pixel-art pipeline
+      this.pipeline.render(this.scene, this.camera, elapsed);
+    } else {
+      this.renderer.setRenderTarget(null);
+      this.renderer.render(this.scene, this.camera);
+    }
 
     // Project HTML captions/emotes/labels
     this._updateOverlays();
@@ -755,8 +858,13 @@ export class HouseRenderer {
   dispose() {
     if (this._rafId) cancelAnimationFrame(this._rafId);
     window.removeEventListener('resize', this._onResize);
-    this.renderer?.domElement?.removeEventListener('pointerdown', this._onPointerDown);
+    this._resizeObserver?.disconnect();
+    for (const r of [this.pixelRenderer, this.smoothRenderer]) {
+      if (!r) continue;
+      r.domElement.removeEventListener('pointerdown', this._onPointerDown);
+      r.dispose();
+    }
     this.pipeline?.dispose();
-    this.renderer?.dispose();
+    this.materialSwitcher.dispose();
   }
 }

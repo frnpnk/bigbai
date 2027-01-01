@@ -33,6 +33,7 @@ All 3D pixel-shader logic lives in `src/engine/PixelShaderPipeline.js`:
 
 ### Tweaking Pixel Resolution, Outlines & Toon Bands
 
+- **Shader toggle**: **Shader: ON / Shader: OFF**, next to **PX:**, switches between pixel art and full-resolution, antialiased 3D with smooth lighting. The choice is saved in the browser.
 - **Live in the UI**: Click the **PX: 400×225** button in the top bar to cycle between `320×180` (chunky retro), `400×225` (default), and `480×270` (sharper).
 - **Custom Presets**: Edit `PIXEL_PRESETS` in `src/engine/PixelShaderPipeline.js`.
 - **Outline thickness / sensitivity**: Adjust `uDepthThreshold` (default `0.011`), `uNormalThreshold` (default `0.52`), `uOutlineColor`, and `uOutlineStrength` in `PixelShaderPipeline`.

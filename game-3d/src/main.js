@@ -64,6 +64,7 @@ const btnEviction = document.getElementById('btn-eviction');
 const btnNightVision = document.getElementById('btn-nightvision');
 const btnCrt = document.getElementById('btn-crt');
 const btnPixelRes = document.getElementById('btn-pixel-res');
+const btnShader = document.getElementById('btn-shader');
 const btnSettings = document.getElementById('btn-settings');
 const btnBroadcast = document.getElementById('btn-broadcast');
 
@@ -482,9 +483,29 @@ document.getElementById('btn-reset-sim').addEventListener('click', () => {
   showToast('Season reset to Day 1 Morning.');
 });
 
+// Pixel-art shader toggle
+let rendererReady = false;
+
+function updateShaderUI() {
+  const on = renderer.shaderEnabled;
+  btnShader.textContent = on ? 'Shader: ON' : 'Shader: OFF';
+  btnShader.classList.toggle('active', on);
+  btnShader.setAttribute('aria-pressed', String(on));
+  btnPixelRes.disabled = !on;
+  btnPixelRes.title = on
+    ? 'Cycle 3D pixel-art render resolution (320×180 / 400×225 / 480×270)'
+    : 'Turn the pixel-art shader on to change pixel resolution';
+}
+
+btnShader.addEventListener('click', () => {
+  if (!rendererReady || !renderer) return;
+  renderer.setShaderEnabled(!renderer.shaderEnabled);
+  updateShaderUI();
+});
+
 // Pixel Resolution Preset Toggle
 btnPixelRes.addEventListener('click', () => {
-  if (!renderer) return;
+  if (!renderer || !renderer.shaderEnabled) return;
   const preset = renderer.cyclePixelPreset();
   btnPixelRes.textContent = `PX: ${preset.label}`;
   showToast(`3D Pixel resolution set to ${preset.label}`);
@@ -506,6 +527,9 @@ async function boot() {
     (roomId) => setCameraMode(roomId)
   );
   await renderer.init(sim.housemates);
+  rendererReady = true;
+  btnShader.disabled = false;
+  updateShaderUI();
   renderer.setSelected(selectedHousemateId);
   updateHeader();
   renderRoster();
