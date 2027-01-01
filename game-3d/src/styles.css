@@ -1159,3 +1159,44 @@ html, body {
   opacity: 0.4;
   cursor: not-allowed;
 }
+
+/* Interactive camera controls */
+.camera-view-buttons {
+  position: absolute;
+  top: 36px;
+  right: 10px;
+  display: flex;
+  gap: 5px;
+  z-index: 6;
+  pointer-events: auto;
+}
+.camera-view-buttons .cam-btn {
+  background: rgba(10, 14, 24, 0.88);
+}
+.three-pixel-canvas {
+  touch-action: none;
+  user-select: none;
+}
+.canvas-mount {
+  touch-action: none;
+}
+.canvas-mount.camera-dragging .three-pixel-canvas {
+  cursor: grabbing;
+}
+.camera-view-buttons .camera-view-btn {
+  font-family: monospace;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 4px;
+  background: rgba(10, 14, 24, 0.88);
+  border: 1px solid #3b4b70;
+  color: #cbd5e1;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.camera-view-buttons .camera-view-btn:hover {
+  background: #1d2740;
+  border-color: #7dd3fc;
+  color: #fff;
+}

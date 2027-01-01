@@ -88,3 +88,12 @@ Click **Chars: PS1** in the top bar (just left of **Shader: ON**) to switch all 
 - Both **PS1** (~1,720–2,050 tris with protected chest and hip/buttock topology) and **Realistic** housemate models include 4 synchronized glTF morph targets across body and clothing meshes: `chest_size`, `hips_size`, `waist`, and `build`, plus `height` scaling.
 - Open the **Housemate Inspector** and expand **Body Shape** to adjust sliders live per housemate (with **Reset** and automatic `localStorage` persistence across style switches and reloads).
 - Default per-housemate shapes can be configured via the `bodyShape` object in `src/data/housemates.js`.
+
+## Camera Controls
+
+All controls work in the overview and in every room camera.
+
+- **Zoom:** mouse wheel (toward the cursor), + / -, pinch on a touchscreen, or trackpad pinch.
+- **Pan:** right-drag, middle-drag, left-drag on empty floor, WASD / arrow keys, Shift + wheel, two-finger touchscreen drag, or sideways trackpad swipe.
+- **Rotate:** Q / E, or Shift-, Alt- or Ctrl-drag. Use Shift+Q / Shift+E, [ / ], or the 90° buttons to snap to quarter-turns.
+- **Reset:** R or **Reset view**. Selecting a camera in the director bar or mini-map also restores that camera's default framing.

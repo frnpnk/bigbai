@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import gsap from 'gsap';
 import { ROOMS, ROOM_LIST, tileToWorld, buildWaypoints } from '../data/rooms.js';
 import { PixelShaderPipeline, PIXEL_PRESETS } from './PixelShaderPipeline.js';
-import { buildHouse3D, tileTo3D, world2DTo3D } from './HouseBuilder3D.js';
+import { buildHouse3D, tileTo3D, world2DTo3D, WALL_HEIGHT, LOW_WALL_HEIGHT } from './HouseBuilder3D.js';
+import { CameraControls3D, cameraOffset, normalizeYaw } from './CameraControls3D.js';
 import { CharacterManager3D, CHARACTER_STYLES, DEFAULT_CHARACTER_STYLE, PS1_SNAP_UNIFORM } from './CharacterManager3D.js';
 import { ShaderMaterialSwitcher } from './ShaderMaterialSwitcher.js';
 
@@ -97,8 +98,11 @@ export class HouseRenderer {
       tx: -0.3,
       ty: 0.4,
       tz: 0.8,
-      viewSize: 13.8
+      viewSize: 13.8,
+      yaw: 0
     };
+    this._camOffset = ISO_OFFSET.clone();
+    this.cameraControls = null;
     this.camTween = null;
 
     // Overlay DOM state (captions, emotes, room labels)
@@ -208,8 +212,7 @@ export class HouseRenderer {
     }
     this._handleResize();
 
-    this._onPointerDown = (e) => this._handleCanvasClick(e);
-    this.renderer.domElement.addEventListener('pointerdown', this._onPointerDown);
+    this.cameraControls = new CameraControls3D(this, ISO_OFFSET, (x, y) => this._pickHousemate(x, y));
 
     this.updateLighting();
     if (!loadShaderPreference()) this.setShaderEnabled(false, false);
@@ -265,7 +268,6 @@ export class HouseRenderer {
         smooth.domElement.className = 'three-pixel-canvas three-smooth-canvas';
         smooth.domElement.style.display = 'none';
         this.mountEl.insertBefore(smooth.domElement, this.overlayLayer);
-        if (this._onPointerDown) smooth.domElement.addEventListener('pointerdown', this._onPointerDown);
         this.smoothRenderer = smooth;
       } catch (err) {
         console.warn('Antialiased renderer unavailable; using the existing canvas.', err);
@@ -382,9 +384,10 @@ export class HouseRenderer {
   _updateCameraImmediate() {
     this._applyCameraFrustum();
 
-    // Base unsnapped look-at
+    // Base unsnapped look-at; orbit around the focus point at a fixed isometric tilt.
+    cameraOffset(ISO_OFFSET, this.camState.yaw || 0, this._camOffset);
     this._snappedTarget.set(this.camState.tx, this.camState.ty, this.camState.tz);
-    this.camera.position.copy(this._snappedTarget).add(ISO_OFFSET);
+    this.camera.position.copy(this._snappedTarget).add(this._camOffset);
     this.camera.lookAt(this._snappedTarget);
     this.camera.updateMatrixWorld();
 
@@ -404,16 +407,53 @@ export class HouseRenderer {
       this._snappedTarget.addScaledVector(this._camRight, dRx);
       this._snappedTarget.addScaledVector(this._camUp, dRy);
 
-      this.camera.position.copy(this._snappedTarget).add(ISO_OFFSET);
+      this.camera.position.copy(this._snappedTarget).add(this._camOffset);
       this.camera.lookAt(this._snappedTarget);
       this.camera.updateMatrixWorld();
     }
+    this.camera.updateMatrixWorld();
+    this._updateWallCutaways();
   }
 
-  _handleCanvasClick(e) {
+  _updateWallCutaways() {
+    if (!this.dynamicHandles?.walls) return;
+    const yaw = normalizeYaw(this.camState.yaw || 0);
+    const walls = this.dynamicHandles.walls;
+    const dx = this._camOffset.x;
+    const dz = this._camOffset.z;
+    const defaultView = Math.abs(yaw) < 0.0005;
+
+    for (const w of walls) {
+      // Positive component: camera is on the +X/+Z side of this wall.
+      const component = w.axis === 'x' ? dz : dx;
+      let h = w.baseHeight;
+      if (!defaultView) {
+        const positiveSide = component >= -0.001;
+        if (w.axis === 'x' && w.coord === 1) h = positiveSide ? WALL_HEIGHT : LOW_WALL_HEIGHT;
+        else if (w.axis === 'z' && w.coord === 1) h = positiveSide ? WALL_HEIGHT : LOW_WALL_HEIGHT;
+        else if (w.axis === 'x' && w.coord === 27) h = positiveSide ? w.baseHeight : WALL_HEIGHT;
+        else if (w.axis === 'z' && w.coord === 43) h = positiveSide ? w.baseHeight : WALL_HEIGHT;
+        else if (w.axis === 'x' && w.coord === 12) h = w.baseHeight;
+        else if (w.axis === 'x' && w.coord === 16) h = positiveSide ? w.baseHeight : 1.35;
+        else if (w.axis === 'z') h = positiveSide ? w.baseHeight : LOW_WALL_HEIGHT;
+      }
+      w.height = h;
+      w.mesh.scale.y = h / w.baseHeight;
+      w.mesh.position.y = h / 2 + 0.08;
+      w.mesh.updateMatrixWorld();
+    }
+
+    for (const a of this.dynamicHandles.wallAttachments || []) {
+      const wall = walls.find((w) => w.axis === a.axis && w.coord === a.coord && a.along >= w.start && a.along <= w.end);
+      const visible = !wall || wall.height + 0.08 >= a.top;
+      for (const obj of a.objects) obj.visible = visible;
+    }
+  }
+
+  _pickHousemate(clientX, clientY) {
     const rect = this.renderer.domElement.getBoundingClientRect();
-    this._pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    this._pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    this._pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    this._pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
 
     this._raycaster.setFromCamera(this._pointer, this.camera);
     const roots = this.charManager.getPickableRoots();
@@ -423,11 +463,9 @@ export class HouseRenderer {
       while (obj && !obj.userData?.housemateId) {
         obj = obj.parent;
       }
-      const hmId = obj?.userData?.housemateId;
-      if (hmId && this.onSelectHousemate) {
-        this.onSelectHousemate(hmId);
-      }
+      return obj?.userData?.housemateId || null;
     }
+    return null;
   }
 
   async setupHousemates(housemates) {
@@ -503,11 +541,14 @@ export class HouseRenderer {
     const preset = this.cameraPresets[this.cameraMode] || this.cameraPresets.all;
 
     if (this.camTween) this.camTween.kill();
+    this.cameraControls?.reset();
+    this.camState.yaw = normalizeYaw(this.camState.yaw || 0);
     this.camTween = gsap.to(this.camState, {
       tx: preset.target.x,
       ty: preset.target.y,
       tz: preset.target.z,
       viewSize: preset.viewSize,
+      yaw: 0,
       duration: 0.65,
       ease: 'power2.out'
     });
@@ -821,6 +862,7 @@ export class HouseRenderer {
     if (this.cameraMode === 'all') {
       for (const { el, worldPos } of this.roomLabelEls.values()) {
         const pt = this._projectToScreen(worldPos);
+        el.style.visibility = pt.inView ? 'visible' : 'hidden';
         el.style.transform = `translate(${Math.round(pt.x)}px, ${Math.round(pt.y)}px) translate(-50%, -50%)`;
       }
     }
@@ -881,7 +923,8 @@ export class HouseRenderer {
       this.charManager.update(dt, this.speedMult);
     }
 
-    // Pixel-grid snapped camera update
+    // Apply free-camera movement first, then snap to the current pixel grid.
+    this.cameraControls?.update(dt);
     this._updateCameraImmediate();
 
     if (this.shaderEnabled) {
@@ -909,9 +952,10 @@ export class HouseRenderer {
     if (this._rafId) cancelAnimationFrame(this._rafId);
     window.removeEventListener('resize', this._onResize);
     this._resizeObserver?.disconnect();
+    this.cameraControls?.dispose();
+    this.camTween?.kill();
     for (const r of [this.pixelRenderer, this.smoothRenderer]) {
       if (!r) continue;
-      r.domElement.removeEventListener('pointerdown', this._onPointerDown);
       r.dispose();
     }
     this.pipeline?.dispose();

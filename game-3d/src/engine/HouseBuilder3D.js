@@ -62,7 +62,9 @@ export function buildHouse3D(housemates) {
     diaryLed: null,
     diarySpot: null,
     lampLights: [],
-    portraitFrames: new Map()
+    portraitFrames: new Map(),
+    walls: [],
+    wallAttachments: []
   };
 
   // Studio dark base plinth under the entire house
@@ -111,17 +113,22 @@ export function buildHouse3D(housemates) {
   }
 
   // Helper to place a wall segment along X (horizontal) or Z (vertical)
+  function registerWall(mesh, axis, coord, start, end, height) {
+    dynamicHandles.walls.push({ mesh, axis, coord, start, end, baseHeight: height, height });
+  }
   function wallX(colStart, colEnd, row, height, color) {
     const len = (colEnd - colStart) * TILE_WORLD;
     if (len <= 0.05) return;
     const p = tileTo3D((colStart + colEnd) / 2, row);
-    addBox(root, len, height, WALL_THICK, color, p.x, height / 2 + 0.08, p.z);
+    const m = addBox(root, len, height, WALL_THICK, color, p.x, height / 2 + 0.08, p.z);
+    registerWall(m, 'x', row, colStart, colEnd, height);
   }
   function wallZ(col, rowStart, rowEnd, height, color) {
     const len = (rowEnd - rowStart) * TILE_WORLD;
     if (len <= 0.05) return;
     const p = tileTo3D(col, (rowStart + rowEnd) / 2);
-    addBox(root, WALL_THICK, height, len, color, p.x, height / 2 + 0.08, p.z);
+    const m = addBox(root, WALL_THICK, height, len, color, p.x, height / 2 + 0.08, p.z);
+    registerWall(m, 'z', col, rowStart, rowEnd, height);
   }
 
   // Full-height North (-Z) perimeter wall (Living, Kitchen, Diary)
@@ -222,9 +229,11 @@ export function buildHouse3D(housemates) {
     dynamicHandles.lampLights.push(lLight);
 
     // Framed wall art on North wall
+    const artStart = g.children.length;
     const art = tileTo3D(8.5, 1.25);
     addBox(g, 2.1, 1.1, 0.08, '#4a3728', art.x, 1.65, art.z);
     addBox(g, 1.85, 0.85, 0.10, '#f0a65b', art.x, 1.65, art.z + 0.02);
+    dynamicHandles.wallAttachments.push({ objects: g.children.slice(artStart), axis: 'x', coord: 1, along: 8.5, top: 2.2 });
   }
 
   // =========================================================================
@@ -296,6 +305,7 @@ export function buildHouse3D(housemates) {
     addBox(g, 1.1, 0.14, 0.12, '#fbbf24', dc.x, 1.88, dc.z - 0.48, { emissive: '#d97706', emissiveIntensity: 0.3 }); // Gold crown trim
 
     // Glowing Big Brother Eye logo on North Diary Wall
+    const eyeStart = g.children.length;
     const eye = tileTo3D(36.5, 1.28);
     addBox(g, 2.0, 1.15, 0.10, '#1f101a', eye.x, 1.75, eye.z);
     addCyl(g, 0.42, 0.42, 0.12, 12, '#ef4444', eye.x, 1.75, eye.z + 0.05, {
@@ -304,6 +314,8 @@ export function buildHouse3D(housemates) {
       emissiveIntensity: 0.6
     });
     addCyl(g, 0.18, 0.18, 0.14, 10, '#111827', eye.x, 1.75, eye.z + 0.08, { rx: Math.PI / 2 });
+
+    dynamicHandles.wallAttachments.push({ objects: g.children.slice(eyeStart), axis: 'x', coord: 1, along: 36.5, top: 2.3 });
 
     // Studio Confessional Camera on tripod facing the red chair
     const camP = tileTo3D(36.5, 9.4);
@@ -362,6 +374,7 @@ export function buildHouse3D(housemates) {
 
       g.add(frameGroup);
       dynamicHandles.portraitFrames.set(h.id, { bg, xBar1, xBar2 });
+      dynamicHandles.wallAttachments.push({ objects: [frameGroup], axis: 'x', coord: 12, along: startCol + idx * 1.65, top: 1.2 });
     });
 
     // Hallway velvet bench at hall_bench (30.0, 14.1)

@@ -72,8 +72,14 @@
           </div>
 
           <div class="cctv-hud-bottom">
-            <span id="stage-hint">CLICK ANY ROOM LABEL FOR CLOSE-UP CCTV · CLICK ANY HOUSEMATE TO INSPECT</span>
+            <span id="stage-hint">Scroll: zoom · Right-drag / WASD: pan · Q/E: rotate · R: reset</span>
             <span id="nv-indicator" class="nv-tag hidden">NIGHT VISION ACTIVE</span>
+          </div>
+
+          <div class="camera-view-buttons">
+            <button id="btn-rotate-left" class="camera-view-btn" type="button" title="Rotate view 90° (Shift+Q or [)" aria-label="Rotate view left 90 degrees">↶ 90°</button>
+            <button id="btn-rotate-right" class="camera-view-btn" type="button" title="Rotate view 90° (Shift+E or ])" aria-label="Rotate view right 90 degrees">↷ 90°</button>
+            <button id="btn-reset-view" class="camera-view-btn" type="button" title="Return to the current camera's default framing (R)">Reset view</button>
           </div>
 
           <!-- Interactive Mini-Map (shown in Room CCTV Cam close-up mode) -->

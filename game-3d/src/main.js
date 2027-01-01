@@ -111,12 +111,12 @@ function setCameraMode(mode) {
   // Update CCTV HUD label & Mini-Map visibility
   if (activeCamMode === 'all') {
     elCctvCamLabel.textContent = 'LIVE · ALL CAMS · FULL HOUSE';
-    elStageHint.textContent = 'CLICK ANY ROOM LABEL FOR CLOSE-UP CCTV · CLICK ANY HOUSEMATE TO INSPECT';
+    elStageHint.textContent = 'Scroll: zoom · Right-drag / WASD: pan · Q/E: rotate · R: reset';
     elMinimap.classList.add('hidden');
   } else {
     const room = ROOMS[activeCamMode];
     elCctvCamLabel.textContent = `LIVE · ${room ? room.camLabel : activeCamMode.toUpperCase()}`;
-    elStageHint.textContent = '3D PIXEL STUDIO CAM · USE MINI-MAP TO JUMP ROOMS';
+    elStageHint.textContent = 'Scroll: zoom · Right-drag / WASD: pan · Q/E: rotate · R: reset';
     elMinimap.classList.remove('hidden');
   }
 
@@ -465,6 +465,11 @@ document.querySelectorAll('.mm-room').forEach((btn) => {
   btn.addEventListener('click', () => setCameraMode(btn.dataset.cam));
 });
 document.getElementById('minimap-all-btn').addEventListener('click', () => setCameraMode('all'));
+document.getElementById('btn-reset-view').addEventListener('click', () => {
+  if (renderer) renderer.setCameraMode(renderer.cameraMode);
+});
+document.getElementById('btn-rotate-left').addEventListener('click', () => renderer?.cameraControls?.rotateStep(-1));
+document.getElementById('btn-rotate-right').addEventListener('click', () => renderer?.cameraControls?.rotateStep(1));
 
 // UI controls
 btnPlay.addEventListener('click', () => setPlaying(!isPlaying));
