@@ -1,104 +1,63 @@
+#!/usr/bin/env python3
 """
-Batch-export rigged Blender housemate characters to glTF Binary (.glb)
-with all actions preserved as separate animation clips and clean PBR base colors
-extracted from the PixelToonShader node group (for Three.js toon shader re-binding).
+Export Blender housemate .blend files to game-ready .glb files with all 11 animations.
 
 Usage:
-  blender -b -P tools/export_glb.py -- --in /workspace/pixel-sprites/characters --out public/models
+  /workspace/house/blender-4.2.3-linux-x64/blender -b -P /workspace/ai-big-brother-3d/tools/export_glb.py
+  (defaults to /workspace/pixel-sprites/characters_realistic -> /workspace/ai-big-brother-3d/public/models)
 """
+
+import argparse
 import os
 import sys
-import argparse
 import bpy
 
-EXCLUDED_NAMES = {"Floor_Guide", "SpriteCam", "CamTarget", "KeySun"}
+DEFAULT_IN_DIR = "/workspace/pixel-sprites/characters_realistic"
+DEFAULT_OUT_DIR = "/workspace/ai-big-brother-3d/public/models"
+DEFAULT_IDS = ["marco", "elena", "devon", "sora", "camila", "viktor"]
+EXCLUDED_NAMES = {"SpriteCam", "KeySun", "FillSun", "GroundPlane"}
 
 
 def parse_args():
-    argv = sys.argv
-    if "--" in argv:
-        argv = argv[argv.index("--") + 1:]
-    else:
-        argv = []
-    parser = argparse.ArgumentParser(description="Export housemate .blend files to .glb")
-    parser.add_argument("--in", dest="in_dir", default="/workspace/pixel-sprites/characters")
-    parser.add_argument("--out", dest="out_dir", default="/workspace/ai-big-brother-3d/public/models")
-    parser.add_argument("--ids", nargs="*", default=["marco", "elena", "devon", "sora", "camila", "viktor"])
-    return parser.parse_args(argv)
-
-
-def convert_materials_for_gltf():
-    """Convert PixelToonShader node-group and Emission materials to glTF-compatible Principled BSDF."""
-    for mat in bpy.data.materials:
-        if not mat.use_nodes or not mat.node_tree:
-            continue
-        nt = mat.node_tree
-        base_color = None
-        is_emissive = False
-
-        for node in nt.nodes:
-            if node.type == "GROUP":
-                for inp in node.inputs:
-                    if inp.name == "Base Color" and inp.type == "RGBA":
-                        base_color = tuple(inp.default_value)
-                        break
-            elif node.type == "EMISSION":
-                base_color = tuple(node.inputs["Color"].default_value)
-                is_emissive = True
-
-        if base_color is None:
-            continue
-
-        nt.nodes.clear()
-        out = nt.nodes.new("ShaderNodeOutputMaterial")
-        bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
-        bsdf.inputs["Base Color"].default_value = base_color
-        bsdf.inputs["Roughness"].default_value = 0.9
-        bsdf.inputs["Metallic"].default_value = 0.0
-        if is_emissive:
-            # Tag eye/mouth/white materials with slight emission so Three.js can identify unlit details
-            if "Emission Color" in bsdf.inputs:
-                bsdf.inputs["Emission Color"].default_value = base_color
-                bsdf.inputs["Emission Strength"].default_value = 0.6
-        nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    p = argparse.ArgumentParser()
+    p.add_argument("--in-dir", default=DEFAULT_IN_DIR)
+    p.add_argument("--out-dir", default=DEFAULT_OUT_DIR)
+    p.add_argument("--ids", nargs="+", default=DEFAULT_IDS)
+    return p.parse_args(argv)
 
 
 def prepare_nla_actions(armature):
-    """Push every Action onto its own NLA track so glTF exports all clips separately."""
     if not armature.animation_data:
         armature.animation_data_create()
     ad = armature.animation_data
     ad.action = None
-    # Clear any existing NLA tracks
-    while ad.nla_tracks:
-        ad.nla_tracks.remove(ad.nla_tracks[0])
+    for track in list(ad.nla_tracks):
+        ad.nla_tracks.remove(track)
 
-    exported_actions = []
-    for action in sorted(bpy.data.actions, key=lambda a: a.name):
-        if action.users == 0 and not action.use_fake_user:
-            # Keep named character actions regardless
-            pass
+    exported = []
+    for act in sorted(bpy.data.actions, key=lambda a: a.name):
+        if act.users == 0 and not act.use_fake_user:
+            continue
         track = ad.nla_tracks.new()
-        track.name = action.name
-        start = int(action.frame_range[0])
-        strip = track.strips.new(action.name, start, action)
-        strip.name = action.name
-        track.mute = False
-        exported_actions.append(action.name)
-    return exported_actions
+        track.name = act.name
+        start = int(round(act.frame_range[0]))
+        strip = track.strips.new(act.name, start, act)
+        strip.name = act.name
+        track.mute = True
+        exported.append(act.name)
+    return exported
 
 
 def export_one(blend_path, out_path):
     bpy.ops.wm.open_mainfile(filepath=blend_path)
     scene = bpy.context.scene
-    scene.render.fps = 8
+    if scene.render.fps < 12:
+        scene.render.fps = 24
 
-    # Remove non-character helper objects
     for obj in list(bpy.data.objects):
         if obj.name in EXCLUDED_NAMES or obj.type in {"CAMERA", "LIGHT"}:
             bpy.data.objects.remove(obj, do_unlink=True)
-
-    convert_materials_for_gltf()
 
     armatures = [o for o in bpy.data.objects if o.type == "ARMATURE"]
     if not armatures:
@@ -106,11 +65,13 @@ def export_one(blend_path, out_path):
     armature = armatures[0]
     actions = prepare_nla_actions(armature)
 
-    # Select all remaining meshes and armature
     bpy.ops.object.select_all(action="DESELECT")
+    mesh_tris = 0
     for obj in bpy.data.objects:
         if obj.type in {"ARMATURE", "MESH"}:
             obj.select_set(True)
+            if obj.type == "MESH":
+                mesh_tris += sum(len(f.vertices) - 2 for f in obj.data.polygons)
     bpy.context.view_layer.objects.active = armature
 
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
@@ -127,11 +88,13 @@ def export_one(blend_path, out_path):
         export_force_sampling=True,
         export_frame_step=1,
         export_materials="EXPORT",
+        export_image_format="AUTO",
         export_skins=True,
         export_all_influences=False,
+        export_draco_mesh_compression_enable=False,
     )
     size_kb = os.path.getsize(out_path) / 1024.0
-    print(f"[export_glb] {os.path.basename(out_path)}: {size_kb:.1f} KB | {len(actions)} clips: {', '.join(actions)}")
+    print(f"[export_glb] {os.path.basename(out_path)}: {size_kb:.1f} KB | {mesh_tris} tris | {len(actions)} clips: {', '.join(actions)}")
 
 
 def main():

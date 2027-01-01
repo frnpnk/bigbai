@@ -72,3 +72,8 @@ blender -b -P tools/export_glb.py -- --in /path/to/characters --out ./public/mod
 1. **In Blender**: Create a new Action on the character's armature (e.g. `dance` or `stretch`) and re-run `tools/export_glb.py`. Every Action in the `.blend` file is automatically pushed to an NLA track and exported as a named clip inside the `.glb`.
 2. **In the Game**: Register the action in `src/data/actions.js` with `animation: 'dance'`.
 3. **Fallback Safety**: Any unknown action invented by an LLM automatically resolves through `resolveAction()` in `src/data/actions.js` and falls back to the `interact` animation clip + emote + caption.
+
+
+## Realistic Housemate Models & Layered Clothing
+
+All six housemates (`public/models/{marco,elena,devon,sora,camila,viktor}.glb`) use realistic human proportions built with MPFB2 + MakeHuman CC0 assets (see `CREDITS.md`), with separate skinned meshes (`outfit_top`, `outfit_bottom`, `shoes`, `hair`, `eyes`, `eyebrows`, `body`) and 11 looping 24 fps animations. Rebuild from `blender/build_cast_realistic.py` and re-export with `tools/export_glb.py`.

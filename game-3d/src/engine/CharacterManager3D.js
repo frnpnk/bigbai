@@ -97,8 +97,41 @@ function buildProceduralCharacter(hm) {
 }
 
 /**
- * Convert loaded GLB materials to 3-band MeshToonMaterial while preserving exact exported colors.
+ * Convert loaded GLB materials to 3-band MeshToonMaterial while preserving
+ * textures (eyes, eyebrows, alpha-card hair), alpha clipping, and exact colors.
  */
+function convertSingleMaterial(srcMat, gradientMap) {
+  if (!srcMat) return srcMat;
+  const name = (srcMat.name || '').toLowerCase();
+  const hasMap = Boolean(srcMat.map);
+  const baseColor = srcMat.color ? srcMat.color.clone() : new THREE.Color(0xffffff);
+  const isAlphaClip = Boolean(
+    srcMat.alphaTest > 0 ||
+    srcMat.transparent ||
+    name.includes('hair') ||
+    name.includes('eyebrow')
+  );
+
+  // Legacy blocky unlit detail (only when there is no texture map)
+  const isLegacyUnlit = !hasMap && (name.includes('eye') || name.includes('mouth') || name.includes('white'));
+  if (isLegacyUnlit) {
+    return new THREE.MeshBasicMaterial({
+      name: srcMat.name,
+      color: baseColor
+    });
+  }
+
+  return new THREE.MeshToonMaterial({
+    name: srcMat.name,
+    color: baseColor,
+    map: srcMat.map || null,
+    gradientMap,
+    alphaTest: isAlphaClip ? Math.max(srcMat.alphaTest || 0, 0.42) : 0,
+    transparent: false,
+    side: isAlphaClip ? THREE.DoubleSide : (srcMat.side ?? THREE.FrontSide)
+  });
+}
+
 function applyToonMaterials(root, housemateId) {
   const gradientMap = getToonGradientMap();
   root.traverse((obj) => {
@@ -106,23 +139,15 @@ function applyToonMaterials(root, housemateId) {
     obj.userData.housemateId = housemateId;
     obj.castShadow = true;
     obj.receiveShadow = true;
+    if (obj.isSkinnedMesh) {
+      obj.frustumCulled = false;
+    }
 
-    const srcMat = obj.material;
-    if (!srcMat) return;
-
-    const name = (srcMat.name || '').toLowerCase();
-    const isUnlitDetail = name.includes('eye') || name.includes('mouth') || name.includes('white');
-    const baseColor = srcMat.color ? srcMat.color.clone() : new THREE.Color(0xffffff);
-
-    if (isUnlitDetail) {
-      obj.material = new THREE.MeshBasicMaterial({
-        color: baseColor
-      });
+    if (!obj.material) return;
+    if (Array.isArray(obj.material)) {
+      obj.material = obj.material.map((m) => convertSingleMaterial(m, gradientMap));
     } else {
-      obj.material = new THREE.MeshToonMaterial({
-        color: baseColor,
-        gradientMap
-      });
+      obj.material = convertSingleMaterial(obj.material, gradientMap);
     }
   });
 }

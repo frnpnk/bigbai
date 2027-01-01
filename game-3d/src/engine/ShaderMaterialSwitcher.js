@@ -31,7 +31,15 @@ export class ShaderMaterialSwitcher {
         displacementMap: original.displacementMap,
         displacementScale: original.displacementScale,
         displacementBias: original.displacementBias,
-        roughness: 0.82,
+        roughness: (original.name || '').toLowerCase().includes('eye')
+          ? 0.18
+          : (original.name || '').toLowerCase().includes('skin')
+            ? 0.65
+            : (original.name || '').toLowerCase().includes('lip')
+              ? 0.48
+              : (original.name || '').toLowerCase().includes('shoe')
+                ? 0.58
+                : 0.82,
         metalness: 0,
         vertexColors: original.vertexColors,
         transparent: original.transparent,
