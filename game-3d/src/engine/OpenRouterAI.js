@@ -20,7 +20,7 @@ export async function decideOpenRouterTurn(agent, state, settings, isConfessiona
     .filter((r) => isConfessional ? r.id === 'diary_room' : r.id !== 'diary_room')
     .map((r) => {
       const who = active.filter((h) => h.roomId === r.id).map((h) => h.name).join(', ') || 'empty';
-      return `- ${r.id} (${r.name}): [${who}]`;
+      return `- ${r.id} (${r.name}): [${who}]${r.description ? ' — ' + r.description : ''}`;
     })
     .join('\n');
 

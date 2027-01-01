@@ -431,6 +431,11 @@ html, body {
 .mm-hallway { grid-column: 1 / 7; grid-row: 2; flex-direction: row; align-items: center; }
 .mm-bedroom { grid-column: 1 / 4; grid-row: 3; }
 .mm-garden { grid-column: 4 / 7; grid-row: 3; }
+.mm-games { grid-column: 7 / 9; grid-row: 1 / 4; justify-content: center; }
+.minimap-grid { grid-template-columns: repeat(8, 1fr); }
+.minimap { width: 270px; }
+.cam-bar { gap: 3px; flex-wrap: wrap; }
+.cam-bar .cam-btn { padding-left: 5px; padding-right: 5px; font-size: 10px; white-space: nowrap; }
 
 .mm-name {
   font-family: monospace;

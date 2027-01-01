@@ -1,4 +1,5 @@
 import { ROOMS } from '../data/rooms.js';
+import { ACTIONS } from '../data/actions.js';
 
 function pick(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -94,10 +95,41 @@ export function decideDemoTurn(agent, state) {
     };
   }
 
+  // Games Room activities, after basic needs and broadcast reactions.
+  const gamesChat = othersInRoom.length > 0;
+  const wantsGames = agent.roomId !== 'diary_room' &&
+    ((agent.roomId === 'games_room' && Math.random() < 0.7) ||
+     (agent.roomId !== 'games_room' && Math.random() < 0.16));
+  if (wantsGames) {
+    const moveToRoom = agent.roomId === 'games_room' ? null : 'games_room';
+    if (agent.roomId === 'games_room' && gamesChat && Math.random() < 0.35) {
+      const peer = pick(othersInRoom);
+      const relation = agent.relationships[peer.id] || { rivalry: 20 };
+      const upset = relation.rivalry >= 45;
+      return {
+        thought: upset ? 'There is no way that last point counted.' : 'A friendly game might get them to open up about nominations.',
+        action: upset ? 'argue_games' : 'chat_games',
+        moveToRoom: null,
+        targetId: peer.id,
+        speech: upset
+          ? peer.name + ', you have been changing the score all afternoon. Let us check the cameras!'
+          : peer.name + ', winner of the next round picks the music tonight. Deal?'
+      };
+    }
+    const choice = pick(Object.values(ACTIONS).filter((a) => a.defaultSpeech && !a.requiresTarget));
+    return {
+      thought: 'The Games Room is a good place to unwind and see how competitive everyone really is.',
+      action: choice.id,
+      moveToRoom,
+      targetId: null,
+      speech: choice.defaultSpeech
+    };
+  }
+
   // 4. If alone in room (or 30% wander chance), move to a room with people!
   if (othersInRoom.length === 0 || (Math.random() < 0.25 && agent.roomId !== 'diary_room')) {
     const populatedRooms = otherRooms.filter((r) => active.some((h) => h.id !== agent.id && h.roomId === r));
-    const preferred = populatedRooms.length > 0 ? pick(populatedRooms) : pick(['living_room', 'kitchen', 'garden']);
+    const preferred = populatedRooms.length > 0 ? pick(populatedRooms) : pick(['living_room', 'kitchen', 'garden', 'games_room']);
     if (Math.random() < 0.78) {
       return {
         thought: `Too quiet in here. If people are talking in the ${ROOMS[preferred].name}, I need to hear it.`,

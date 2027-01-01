@@ -44,13 +44,13 @@ const EMOTE_EMOJI = {
 };
 
 /**
- * Compute camera framing presets (target + orthographic half-height) for ALL CAMS & CAM 01-06.
+ * Compute camera framing presets (target + orthographic half-height) for ALL CAMS & CAM 01-07.
  */
 function buildCameraPresets() {
   const presets = {
     all: {
-      target: new THREE.Vector3(-0.3, 0.4, 0.8),
-      viewSize: 13.8
+      target: new THREE.Vector3(5.4, 0.4, 0.8),
+      viewSize: 16.8
     }
   };
 
@@ -60,7 +60,8 @@ function buildCameraPresets() {
     diary_room: 4.5,
     hallway: 6.4,
     bedroom: 6.2,
-    garden: 6.4
+    garden: 6.4,
+    games_room: 6.8
   };
 
   for (const room of ROOM_LIST) {
@@ -95,10 +96,10 @@ export class HouseRenderer {
 
     // Smooth camera state animated by GSAP
     this.camState = {
-      tx: -0.3,
+      tx: 5.4,
       ty: 0.4,
       tz: 0.8,
-      viewSize: 13.8,
+      viewSize: 16.8,
       yaw: 0
     };
     this._camOffset = ISO_OFFSET.clone();
@@ -241,7 +242,7 @@ export class HouseRenderer {
       });
       this.overlayLayer.appendChild(btn);
       const b = room.bounds;
-      const c = tileTo3D(b.x + b.w / 2, b.y + 1.4);
+      const c = room.id === 'games_room' ? tileTo3D(b.x + b.w / 2, b.y + b.h / 2) : tileTo3D(b.x + b.w / 2, b.y + 1.4);
       this.roomLabelEls.set(room.id, {
         el: btn,
         worldPos: new THREE.Vector3(c.x, 2.75, c.z)
@@ -427,7 +428,15 @@ export class HouseRenderer {
       // Positive component: camera is on the +X/+Z side of this wall.
       const component = w.axis === 'x' ? dz : dx;
       let h = w.baseHeight;
-      if (!defaultView) {
+      if (w.cutaway) {
+        const northOrWestBehind = w.axis === 'x' ? dz >= -0.001 : dx >= -0.001;
+        if (w.cutaway === 'north') h = northOrWestBehind ? WALL_HEIGHT : LOW_WALL_HEIGHT;
+        else if (w.cutaway === 'south' || w.cutaway === 'east') h = northOrWestBehind ? LOW_WALL_HEIGHT : WALL_HEIGHT;
+        else if (w.cutaway === 'gamesShared') {
+          if (this.cameraMode === 'games_room') h = dx >= -0.001 ? WALL_HEIGHT : LOW_WALL_HEIGHT;
+          else h = dx >= -0.001 ? LOW_WALL_HEIGHT : WALL_HEIGHT;
+        }
+      } else if (!defaultView) {
         const positiveSide = component >= -0.001;
         if (w.axis === 'x' && w.coord === 1) h = positiveSide ? WALL_HEIGHT : LOW_WALL_HEIGHT;
         else if (w.axis === 'z' && w.coord === 1) h = positiveSide ? WALL_HEIGHT : LOW_WALL_HEIGHT;
@@ -527,6 +536,7 @@ export class HouseRenderer {
 
   _spotFacingAngle(spot) {
     if (!spot) return 0;
+    if (typeof spot.facingAngle === 'number') return spot.facingAngle;
     if (spot.id === 'diary_chair') return 0; // Face studio camera (+Z)
     if (spot.id === 'stove' || spot.id === 'counter') return Math.PI; // Face North counter (-Z)
     if (spot.id === 'sofa_left' || spot.id === 'sofa_right') return 0; // Face coffee table (+Z)
@@ -664,7 +674,7 @@ export class HouseRenderer {
     }
   }
 
-  pickSpot(roomId, actorId, preferredPose = null, forcedSpotId = null) {
+  pickSpot(roomId, actorId, preferredPose = null, forcedSpotId = null, preferredSpotIds = null) {
     const room = ROOMS[roomId];
     if (!room || !room.spots?.length) return null;
     if (forcedSpotId) {
@@ -681,6 +691,16 @@ export class HouseRenderer {
 
     const free = room.spots.filter((s) => !occupied.has(s.id));
     const pool = free.length > 0 ? free : room.spots;
+    if (preferredSpotIds?.length) {
+      const preferred = pool.filter((s) => preferredSpotIds.includes(s.id));
+      if (preferred.length) return preferred[Math.floor(Math.random() * preferred.length)];
+      // When the station is occupied, choose another free spot rather than overlapping.
+      if (free.length) return free[Math.floor(Math.random() * free.length)];
+    }
+    if (roomId === 'games_room' && !preferredPose) {
+      const standing = pool.filter((s) => s.pose === 'idle');
+      if (standing.length) return standing[Math.floor(Math.random() * standing.length)];
+    }
     if (preferredPose) {
       const matched = pool.filter((s) => s.pose === preferredPose);
       if (matched.length > 0) return matched[Math.floor(Math.random() * matched.length)];
@@ -694,7 +714,7 @@ export class HouseRenderer {
 
     const animKey = actionDef?.animation || 'idle';
     const preferredPose = (animKey === 'sit' || animKey === 'sleep' || animKey === 'cook') ? animKey : null;
-    const spot = this.pickSpot(toRoomId, agent.id, preferredPose, spotId);
+    const spot = this.pickSpot(toRoomId, agent.id, preferredPose, spotId, actionDef?.preferredSpots);
     if (!spot) return;
 
     actor.roomId = toRoomId;
@@ -719,7 +739,8 @@ export class HouseRenderer {
       this.charManager.playAnimation(agent.id, animKey);
 
       // Face target housemate if interacting in same room, otherwise use furniture spot facing
-      const targetActor = target ? this.charManager.actors.get(target.id) : null;
+      const facesFurniture = actionDef?.id?.startsWith('play_');
+      const targetActor = target && !facesFurniture ? this.charManager.actors.get(target.id) : null;
       if (targetActor && !targetActor.evicted && targetActor.roomId === toRoomId) {
         const dx = targetActor.root.position.x - actor.root.position.x;
         const dz = targetActor.root.position.z - actor.root.position.z;

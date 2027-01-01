@@ -56,7 +56,7 @@ export class Simulation {
       speakerName: 'BIG BROTHER',
       accentColor: '#ef4444',
       actionLabel: 'LIVE ON AIR',
-      text: 'Welcome to Day 1 in the Big Brother House! Six housemates, six rooms, and cameras rolling 24/7.'
+      text: 'Welcome to Day 1 in the Big Brother House! Six housemates, seven rooms, and cameras rolling 24/7.'
     });
   }
 
@@ -207,8 +207,10 @@ export class Simulation {
       if (Array.isArray(actionDef.validRooms) && !actionDef.validRooms.includes(targetRoomId)) {
         if (actionDef.id === 'sleep') targetRoomId = 'bedroom';
         else if (actionDef.id === 'cook') targetRoomId = 'kitchen';
+        else if (actionDef.validRooms.length === 1 && actionDef.validRooms[0] === 'games_room') targetRoomId = 'games_room';
       }
 
+      if (!decision.speech && actionDef.defaultSpeech) decision.speech = actionDef.defaultSpeech;
       const fromRoomId = agent.roomId;
       agent.roomId = targetRoomId;
       agent.currentAction = actionDef.animation;
@@ -266,7 +268,7 @@ export class Simulation {
 
       const category = actionDef.id === 'whisper' || actionDef.id === 'scheme'
         ? 'whisper'
-        : actionDef.id === 'argue'
+        : actionDef.id === 'argue' || actionDef.id === 'argue_games'
         ? 'drama'
         : 'dialogue';
 

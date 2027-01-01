@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MAP_COLS, MAP_ROWS } from '../data/rooms.js';
+import { MAP_COLS, MAP_ROWS, MAP_ORIGIN_COLS } from '../data/rooms.js';
 import { TILE_WORLD } from './HouseBuilder3D.js';
 
 function copyCameraState(s) {
@@ -8,7 +8,8 @@ function copyCameraState(s) {
 
 const UP = new THREE.Vector3(0, 1, 0);
 const DRAG_THRESHOLD = 5;
-const HALF_X = (MAP_COLS / 2 - 1) * TILE_WORLD;
+const HALF_X = (MAP_ORIGIN_COLS / 2 - 1) * TILE_WORLD;
+const MAX_X = (MAP_COLS - MAP_ORIGIN_COLS / 2 - 1) * TILE_WORLD;
 const HALF_Z = (MAP_ROWS / 2 - 1) * TILE_WORLD;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -104,7 +105,7 @@ export class CameraControls3D {
   }
 
   _clamp(s) {
-    s.tx = clamp(s.tx, -HALF_X, HALF_X);
+    s.tx = clamp(s.tx, -HALF_X, MAX_X);
     s.tz = clamp(s.tz, -HALF_Z, HALF_Z);
     const lim = this.limits();
     s.viewSize = clamp(s.viewSize, lim.min, lim.max);

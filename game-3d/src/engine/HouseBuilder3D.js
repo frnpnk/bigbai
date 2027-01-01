@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { ROOMS, ROOM_LIST, MAP_COLS, MAP_ROWS } from '../data/rooms.js';
+import { ROOMS, ROOM_LIST, MAP_COLS, MAP_ROWS, MAP_ORIGIN_COLS, MAP_ORIGIN_ROWS } from '../data/rooms.js';
+import { buildGamesRoom } from './GamesRoom3D.js';
 import { makeToonMaterial } from './PixelShaderPipeline.js';
 
 export const TILE_WORLD = 0.78;
@@ -12,8 +13,8 @@ export const WALL_THICK = 0.24;
  */
 export function tileTo3D(col, row) {
   return {
-    x: (col - MAP_COLS / 2) * TILE_WORLD,
-    z: (row - MAP_ROWS / 2) * TILE_WORLD
+    x: (col - MAP_ORIGIN_COLS / 2) * TILE_WORLD,
+    z: (row - MAP_ORIGIN_ROWS / 2) * TILE_WORLD
   };
 }
 
@@ -24,7 +25,7 @@ export function world2DTo3D(wx, wy) {
   return tileTo3D(wx / 16, wy / 16);
 }
 
-function addBox(parent, w, h, d, color, x, y, z, opts = {}) {
+export function addBox(parent, w, h, d, color, x, y, z, opts = {}) {
   const geo = new THREE.BoxGeometry(w, h, d);
   const mat = makeToonMaterial(color, opts);
   const mesh = new THREE.Mesh(geo, mat);
@@ -37,7 +38,7 @@ function addBox(parent, w, h, d, color, x, y, z, opts = {}) {
   return mesh;
 }
 
-function addCyl(parent, rt, rb, h, segs, color, x, y, z, opts = {}) {
+export function addCyl(parent, rt, rb, h, segs, color, x, y, z, opts = {}) {
   const geo = new THREE.CylinderGeometry(rt, rb, h, segs);
   const mat = makeToonMaterial(color, opts);
   const mesh = new THREE.Mesh(geo, mat);
@@ -49,7 +50,7 @@ function addCyl(parent, rt, rb, h, segs, color, x, y, z, opts = {}) {
 }
 
 /**
- * Build the complete 6-room 3D Big Brother House from low-poly toon geometry.
+ * Build the complete 7-room 3D Big Brother House from low-poly toon geometry.
  * Camera views from (+X, +Y, +Z) South-East, so North (-Z) and West (-X) walls
  * are full height while South (+Z) and East (+X) walls are low cutaway curbs.
  */
@@ -70,10 +71,12 @@ export function buildHouse3D(housemates) {
   // Studio dark base plinth under the entire house
   const fullW = (MAP_COLS + 4) * TILE_WORLD;
   const fullD = (MAP_ROWS + 4) * TILE_WORLD;
-  addBox(root, fullW, 0.5, fullD, '#191d2b', 0, -0.32, 0, { castShadow: false, receiveShadow: true });
+  addBox(root, fullW, 0.5, fullD, '#191d2b', (MAP_COLS - MAP_ORIGIN_COLS) * TILE_WORLD / 2, -0.32, 0, { castShadow: false, receiveShadow: true });
 
   // Outer foundation slab
-  addBox(root, (MAP_COLS - 1) * TILE_WORLD, 0.16, (MAP_ROWS - 1) * TILE_WORLD, '#272c3f', 0, -0.08, 0, { castShadow: false, receiveShadow: true });
+  addBox(root, (MAP_ORIGIN_COLS - 1) * TILE_WORLD, 0.16, (MAP_ROWS - 1) * TILE_WORLD, '#272c3f', 0, -0.08, 0, { castShadow: false, receiveShadow: true });
+  const annex = tileTo3D(51.25, 14.5);
+  addBox(root, 16.5 * TILE_WORLD, 0.16, 16 * TILE_WORLD, '#272c3f', annex.x, -0.08, annex.z, { castShadow: false, receiveShadow: true });
 
   // Room floors
   const floorColors = {
@@ -82,7 +85,8 @@ export function buildHouse3D(housemates) {
     diary_room: '#5c263d',
     hallway: '#47435c',
     bedroom: '#857aa8',
-    garden: '#57a85d'
+    garden: '#57a85d',
+    games_room: '#a98262'
   };
 
   for (const room of ROOM_LIST) {
@@ -149,8 +153,16 @@ export function buildHouse3D(housemates) {
   // Cutaway South (+Z) and East (+X) outer perimeter curbs
   wallX(1, 22, 27, LOW_WALL_HEIGHT, '#4e546d');
   wallX(22, 43, 27, LOW_WALL_HEIGHT + 0.14, '#5e8c58'); // Garden hedge curb
-  wallZ(43, 1, 16, LOW_WALL_HEIGHT, '#4e546d');
-  wallZ(43, 16, 27, LOW_WALL_HEIGHT + 0.14, '#5e8c58');
+  wallZ(43, 1, 7, LOW_WALL_HEIGHT, '#4e546d');
+  // Shared wall and normal doorway from the east end of the Hallway into the Games Room.
+  {
+    const sharedStart = dynamicHandles.walls.length;
+    wallZ(43, 7, 12.7, LOW_WALL_HEIGHT, '#568b91');
+    wallZ(43, 15.3, 16, LOW_WALL_HEIGHT, '#568b91');
+    wallZ(43, 16, 22, LOW_WALL_HEIGHT, '#568b91');
+    for (const w of dynamicHandles.walls.slice(sharedStart)) w.cutaway = 'gamesShared';
+  }
+  wallZ(43, 22, 27, LOW_WALL_HEIGHT + 0.14, '#5e8c58');
 
   // Hallway North wall (row 12) with doorway gaps at Living (col 8), Kitchen (col 23), Diary (col 36)
   // Kept at mid-low cutaway height (1.25m) so top rooms remain completely visible from SE camera,
@@ -507,6 +519,8 @@ export function buildHouse3D(housemates) {
       addBox(g, 0.65 * s, 0.65 * s, 0.65 * s, '#4caf50', bp.x + 0.1, 0.95 * s, bp.z - 0.08, { ry: 0.8 });
     }
   }
+
+  buildGamesRoom(root, dynamicHandles, wallX, wallZ);
 
   return { root, dynamicHandles };
 }

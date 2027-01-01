@@ -43,7 +43,7 @@ export const ACTIONS = {
     animation: 'whisper',
     fallbackAnimation: 'interact',
     emote: 'shock',
-    validRooms: ['living_room', 'kitchen', 'garden', 'hallway', 'bedroom'],
+    validRooms: ['living_room', 'kitchen', 'garden', 'hallway', 'bedroom', 'games_room'],
     requiresTarget: true,
     needsDelta: { energy: -2, hunger: -1, mood: 5 },
     relationshipDelta: { trust: 2, attraction: 0, rivalry: 4 },
@@ -56,7 +56,7 @@ export const ACTIONS = {
     animation: 'argue',
     fallbackAnimation: 'interact',
     emote: 'anger',
-    validRooms: ['living_room', 'kitchen', 'garden', 'hallway', 'bedroom'],
+    validRooms: ['living_room', 'kitchen', 'garden', 'hallway', 'bedroom', 'games_room'],
     requiresTarget: true,
     needsDelta: { energy: -8, hunger: -3, mood: -10 },
     relationshipDelta: { trust: -12, attraction: -3, rivalry: 14 },
@@ -121,7 +121,7 @@ export const ACTIONS = {
     animation: 'sit',
     fallbackAnimation: 'interact',
     emote: 'star',
-    validRooms: ['living_room', 'garden', 'bedroom', 'hallway'],
+    validRooms: ['living_room', 'garden', 'bedroom', 'hallway', 'games_room'],
     requiresTarget: false,
     needsDelta: { energy: 10, hunger: -2, mood: 8 },
     relationshipDelta: { trust: 0, attraction: 0, rivalry: 0 },
@@ -165,6 +165,212 @@ export const ACTIONS = {
     needsDelta: { energy: -2, hunger: -1, mood: 9 },
     relationshipDelta: { trust: 0, attraction: 0, rivalry: 0 },
     visibility: 'private'
+  },
+  play_pool: {
+    "id": "play_pool",
+    "label": "Play Pool",
+    "description": "Play pool in the Games Room.",
+    "animation": "interact",
+    "fallbackAnimation": "interact",
+    "emote": "star",
+    "validRooms": [
+      "games_room"
+    ],
+    "requiresTarget": false,
+    "preferredSpots": [
+      "games_pool_1",
+      "games_pool_2",
+      "games_pool_3"
+    ],
+    "defaultSpeech": "Calling the corner pocket. Who wants the next rack?",
+    "needsDelta": {
+      "energy": -3,
+      "hunger": -1,
+      "mood": 10
+    },
+    "relationshipDelta": {
+      "trust": 0,
+      "attraction": 0,
+      "rivalry": 0
+    },
+    "visibility": "room"
+  },
+  play_arcade: {
+    "id": "play_arcade",
+    "label": "Play Arcade",
+    "description": "Play one of the arcade cabinets in the Games Room.",
+    "animation": "interact",
+    "fallbackAnimation": "interact",
+    "emote": "star",
+    "validRooms": [
+      "games_room"
+    ],
+    "requiresTarget": false,
+    "preferredSpots": [
+      "games_arcade_1",
+      "games_arcade_2"
+    ],
+    "defaultSpeech": "One more credit. That high score is going down!",
+    "needsDelta": {
+      "energy": -3,
+      "hunger": -1,
+      "mood": 10
+    },
+    "relationshipDelta": {
+      "trust": 0,
+      "attraction": 0,
+      "rivalry": 0
+    },
+    "visibility": "room"
+  },
+  play_darts: {
+    "id": "play_darts",
+    "label": "Play Darts",
+    "description": "Throw darts at the Games Room dartboard.",
+    "animation": "interact",
+    "fallbackAnimation": "interact",
+    "emote": "star",
+    "validRooms": [
+      "games_room"
+    ],
+    "requiresTarget": false,
+    "preferredSpots": [
+      "games_darts"
+    ],
+    "defaultSpeech": "Stand clear, everyone. This next dart is for the bullseye.",
+    "needsDelta": {
+      "energy": -3,
+      "hunger": -1,
+      "mood": 10
+    },
+    "relationshipDelta": {
+      "trust": 0,
+      "attraction": 0,
+      "rivalry": 0
+    },
+    "visibility": "room"
+  },
+  play_foosball: {
+    "id": "play_foosball",
+    "label": "Play Foosball",
+    "description": "Play foosball in the Games Room.",
+    "animation": "interact",
+    "fallbackAnimation": "interact",
+    "emote": "star",
+    "validRooms": [
+      "games_room"
+    ],
+    "requiresTarget": false,
+    "preferredSpots": [
+      "games_foosball_1",
+      "games_foosball_2"
+    ],
+    "defaultSpeech": "Foosball rematch, anyone? That last goal was pure skill.",
+    "needsDelta": {
+      "energy": -3,
+      "hunger": -1,
+      "mood": 10
+    },
+    "relationshipDelta": {
+      "trust": 0,
+      "attraction": 0,
+      "rivalry": 0
+    },
+    "visibility": "room"
+  },
+  play_console: {
+    "id": "play_console",
+    "label": "Play Video Games",
+    "description": "Sit on the sofa or a beanbag and play video games on the console TV.",
+    "animation": "sit",
+    "fallbackAnimation": "interact",
+    "emote": "sit",
+    "validRooms": [
+      "games_room"
+    ],
+    "requiresTarget": false,
+    "preferredSpots": [
+      "games_beanbag_1",
+      "games_beanbag_2",
+      "games_sofa_1",
+      "games_sofa_2"
+    ],
+    "defaultSpeech": "Pass me a controller. Best of three on the console!",
+    "needsDelta": {
+      "energy": 8,
+      "hunger": -1,
+      "mood": 10
+    },
+    "relationshipDelta": {
+      "trust": 0,
+      "attraction": 0,
+      "rivalry": 0
+    },
+    "visibility": "room"
+  },
+  chat_games: {
+    "id": "chat_games",
+    "label": "Discuss Games",
+    "description": "Chat with another housemate about games and rematches.",
+    "animation": "chat",
+    "fallbackAnimation": "interact",
+    "emote": "speech",
+    "validRooms": [
+      "games_room"
+    ],
+    "requiresTarget": true,
+    "preferredSpots": [
+      "games_pool_1",
+      "games_pool_2",
+      "games_pool_3",
+      "games_foosball_1",
+      "games_darts",
+      "games_arcade_1"
+    ],
+    "defaultSpeech": "Winner of the next round picks the music tonight. Deal?",
+    "needsDelta": {
+      "energy": -3,
+      "hunger": -1,
+      "mood": 10
+    },
+    "relationshipDelta": {
+      "trust": 3,
+      "attraction": 0,
+      "rivalry": 0
+    },
+    "visibility": "room"
+  },
+  argue_games: {
+    "id": "argue_games",
+    "label": "Dispute Game Score",
+    "description": "Argue with another housemate over the score in the Games Room.",
+    "animation": "argue",
+    "fallbackAnimation": "interact",
+    "emote": "anger",
+    "validRooms": [
+      "games_room"
+    ],
+    "requiresTarget": true,
+    "preferredSpots": [
+      "games_pool_1",
+      "games_pool_2",
+      "games_pool_3",
+      "games_foosball_1",
+      "games_darts",
+      "games_arcade_1"
+    ],
+    "defaultSpeech": "There is no way that last point counted. Check the cameras!",
+    "needsDelta": {
+      "energy": -4,
+      "hunger": -1,
+      "mood": -5
+    },
+    "relationshipDelta": {
+      "trust": -5,
+      "attraction": 0,
+      "rivalry": 8
+    },
+    "visibility": "room"
   },
   interact: {
     id: 'interact',
