@@ -70,6 +70,24 @@ def add_block(arm, name, lo, hi, material, bone, collection_source):
     return obj
 
 
+def chest_panel_delta(cid, part, p, lo, hi, front):
+    """Grow a clothing panel downward, outward and slightly forward.
+
+    The top edge and the inner edge remain fixed, preserving the 2 cm centre
+    gap. Negative slider values reverse the same proportional deformation.
+    """
+    x, y, z = p
+    side = 1.0 if part.endswith("_L") else -1.0
+    inner = min(abs(lo.x), abs(hi.x))
+    fw = clamp(-y / max(.06, -lo.y))
+    outer_t = smooth(.55, 1.0, abs(x) / max(.001, abs(lo.x), abs(hi.x)))
+    growth = .12
+    forward = .015 * fw * (1.0 - .30 * outer_t)
+    return Vector((side * max(0.0, abs(x) - inner) * growth,
+                   -forward,
+                   -(hi.z - z) * growth))
+
+
 def apply_blocky_body_shapes(spec):
     cid = spec["id"]
     female = cid in FEMALE
@@ -293,11 +311,7 @@ def apply_blocky_body_shapes(spec):
                         d.y = -amount * front_w * w
                         d.x = x * (0.025 if female else 0.045) * w
                         if part.startswith("BodyShape_Chest"):
-                            fw = clamp(-y / max(0.06, -lo.y))
-                            outer_t = smooth(.55, 1.0, abs(x) / max(.001, abs(lo.x), abs(hi.x)))
-                            d.y -= 0.026 * fw * (1.0 - .45 * outer_t)
-                            # Keep the added panel slightly wider within the torso.
-                            d.x = x * 0.015
+                            d = chest_panel_delta(cid, part, p, lo, hi, front)
                     elif is_arm:
                         pass  # arm clearance is handled separately
 
@@ -369,6 +383,11 @@ def apply_blocky_body_shapes(spec):
                             "arm_clear_waist": half * 0.12 * lower,
                             "arm_clear_build": half * (0.09 if female else 0.135) + 0.006 + 0.012 * lower,
                         }[key]
+                        if female and key == "arm_clear_chest_size":
+                            # Keep the shoulders connected to the torso while
+                            # moving the lower arms away from the wider panels.
+                            below = 1.0 - smooth(1.12, 1.25, p.z / hs)
+                            amount += half * 0.070 * below
                         d = Vector((1.0 if ".L" in bone else -1.0, 0.0, 0.0)) * amount
                     else:
                         d = deform(p, key)
