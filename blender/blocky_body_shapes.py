@@ -103,19 +103,35 @@ def apply_blocky_body_shapes(spec):
             z0, z1 = 1.015 * hs, 1.205 * hs
             protrusion = 0.045
             width = half * 0.76
-            if cid == "sora":
-                # Preserve the open jacket: two jacket panels and a centre shirt panel.
-                centre = 0.046
-                add_block(arm, "BodyShape_Chest", (-centre, -0.113 - protrusion + 0.004, z0),
-                          (centre, 0.0, z1), bpy.data.materials["Mat_OutfitSecondary"],
-                          "Spine", torso[0])
-                add_block(arm, "BodyShape_Chest_L", (centre - 0.004, front - protrusion, z0),
-                          (width, 0.0, z1), primary, "Spine", torso[0])
-                add_block(arm, "BodyShape_Chest_R", (-width, front - protrusion, z0),
-                          (-centre + 0.004, 0.0, z1), primary, "Spine", torso[0])
-            else:
-                add_block(arm, "BodyShape_Chest", (-width, front - protrusion, z0),
-                          (width, 0.0, z1), primary, "Spine", torso[0])
+            # Two separate clothing panels with a narrow gap down the centre.
+            half_gap = 0.010
+            for side, label in ((1.0, "L"), (-1.0, "R")):
+                x0, x1 = sorted((side * half_gap, side * width))
+                chest = add_block(arm, "BodyShape_Chest_" + label,
+                                  (x0, front - protrusion, z0), (x1, 0.0, z1),
+                                  primary, "Spine", torso[0])
+                if cid == "sora":
+                    # Keep Sora's open jacket: the inner part of each panel
+                    # continues the colour of the shirt underneath.
+                    secondary = bpy.data.materials["Mat_OutfitSecondary"]
+                    chest.data.materials.append(secondary)
+                    bpy.context.view_layer.update()
+                    mat = chest.matrix_world.copy()
+                    inv = mat.inverted()
+                    bm = bmesh.new()
+                    bm.from_mesh(chest.data)
+                    cut = side * 0.046
+                    bmesh.ops.bisect_plane(
+                        bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:],
+                        plane_co=inv @ Vector((cut, 0.0, 0.0)),
+                        plane_no=(mat.to_3x3().transposed() @ Vector((1, 0, 0))).normalized(),
+                        clear_inner=False, clear_outer=False)
+                    for face in bm.faces:
+                        centre_x = (mat @ face.calc_center_median()).x
+                        face.material_index = 1 if abs(centre_x) < 0.046 else 0
+                    bm.to_mesh(chest.data)
+                    bm.free()
+                    chest.data.update()
 
             if cid == "elena":
                 skirt = bpy.data.objects["Dress_Skirt"]
